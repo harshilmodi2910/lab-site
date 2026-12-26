@@ -6,6 +6,7 @@ import RouteCity from "../components/RouteCity.astro";
 import StatusChip from "../components/StatusChip.astro";
 import StepProgress from "../components/StepProgress.astro";
 import Base from "../layouts/Base.astro";
+import { TOOL_ICONS } from "../lib/icons";
 import { formatHours } from "../lib/labels";
 import { getMission, getProjects } from "../lib/projects";
 import { getPhases, hoursLeft } from "../lib/roadmap";
@@ -21,7 +22,7 @@ const capstones = projects.filter((project) => project.tier === "capstone").leng
     <div class="intro">
       <PageHeading
         title="Roadmap"
-        lede={`${projects.length} stops, ${capstones} of them capstones, with about ${hoursLeft(projects)} hours of work ahead. Postponed stops aren't counted in the hours. Taller towers take longer to build.`}
+        lede={`${projects.length} stops, ${capstones} of them capstones, with about ${hoursLeft(projects)} hours of work ahead. Postponed stops aren't counted in the hours. Taller towers take longer to build, and beams show what each one leads to.`}
       />
     </div>
 
@@ -44,12 +45,15 @@ const capstones = projects.filter((project) => project.tier === "capstone").leng
                 {phase.stops.map(({ project, number }) => {
                   const current = project === mission;
                   const capstone = project.tier === "capstone";
+                  const next = projects.filter((other) => other.buildsOn?.includes(project.id)).map((other) => other.id);
                   return (
                     <li
                       id={project.id.toLowerCase()}
                       class:list={{ current, capstone }}
                       data-stop={number}
                       data-phase={p}
+                      data-id={project.id}
+                      data-after={(project.buildsOn ?? []).join(" ")}
                       data-title={project.title.replace(/ \(.*\)$/, "")}
                       data-hours={project.hoursEstimate}
                       data-status={project.status}
@@ -64,15 +68,21 @@ const capstones = projects.filter((project) => project.tier === "capstone").leng
                           </p>
                           <StatusChip project={project} />
                         </div>
-                        <h3>
-                          <a href={`/projects/${project.slug}/`}>{project.title}</a>
-                        </h3>
+                        <div class="name">
+                          <span class="tile">
+                            <Icon name={`lucide:${TOOL_ICONS[project.tools[0].icon]}`} size={22} aria-hidden="true" />
+                          </span>
+                          <h3>
+                            <a href={`/projects/${project.slug}/`}>{project.title}</a>
+                          </h3>
+                        </div>
                         <p class="why">{project.whyItMatters}</p>
                         {current && <StepProgress project={project} />}
                         <div class="facts">
                           <span>{formatHours(project.hoursEstimate)}</span>
                           <ImpactMeter level={project.jobImpact} />
                           {project.buildsOn && <span>after {project.buildsOn.join(", ")}</span>}
+                          {next.length > 0 && <span>leads to {next.join(", ")}</span>}
                           {current && (
                             <span class="go">
                               {project.status === "in-progress" ? "Keep building" : "Start here"}
@@ -188,8 +198,25 @@ const capstones = projects.filter((project) => project.tier === "capstone").leng
   }
 
   /* The heading and its link must not be positioned, so the link can cover the card. */
-  article > h3 {
+  article > .name {
     position: static;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: var(--space-3);
+  }
+
+  .tile {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: var(--radius-button);
+    background: color-mix(in srgb, var(--status) 14%, var(--surface-1));
+    color: var(--status);
+  }
+
+  h3 {
     font-size: var(--text-20);
     letter-spacing: -0.01em;
   }

@@ -1,9 +1,8 @@
-// The 3D city on the roadmap page. Each stop is a hexagonal tower beside a road, and
-// the taller the tower, the more hours the project takes. Loaded only on that page.
+// The 3D city on the roadmap page. Each stop is a hexagonal skyscraper beside a road,
+// and the taller it is, the more hours the project takes. Loaded only on that page.
 import {
   AdditiveBlending,
   BufferGeometry,
-  CanvasTexture,
   CatmullRomCurve3,
   Color,
   CylinderGeometry,
@@ -11,8 +10,8 @@ import {
   EdgesGeometry,
   Fog,
   Group,
+  HalfFloatType,
   HemisphereLight,
-  InstancedMesh,
   Line,
   LineBasicMaterial,
   LineSegments,
@@ -23,23 +22,47 @@ import {
   Object3D,
   OctahedronGeometry,
   PerspectiveCamera,
+  QuadraticBezierCurve3,
   Raycaster,
   Scene,
   SphereGeometry,
   Sprite,
   SpriteMaterial,
+  type Texture,
   TorusGeometry,
   TubeGeometry,
   Vector2,
   Vector3,
+  WebGLRenderTarget,
   WebGLRenderer,
 } from "three";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import {
+  HAZE,
+  crisp,
+  makeBeacon,
+  makeBeam,
+  makeGlow,
+  makeGround,
+  makeRandom,
+  makeSign,
+  makeSky,
+  makeSuburbs,
+  makeTraffic,
+  makeWindows,
+} from "./city-parts";
 
 export interface CityStop {
+  id: string;
   number: number;
   title: string;
   phase: number;
   hours: number;
+  after: string[]; // ids of the stops it builds on
+  icon: string; // the shapes inside a 24x24 SVG
   capstone: boolean;
   mission: boolean;
   done: boolean;
@@ -49,35 +72,39 @@ export interface CityStop {
 
 interface Options {
   stops: CityStop[];
-  colors: { bg: string; surface: string; line: string; text: string };
+  colors: { surface: string; line: string; text: string; signal: string; sky: string };
   still: boolean; // the viewer asked for less motion
+  quality: 1 | 2; // 2 adds reflections
   onPick: (number: number) => void;
 }
 
 const STEP = 10; // distance between stops
 const PHASE_STEP = 17; // and across a phase gate
-const INTRO = 2.2; // seconds
+const INTRO = 2.6; // seconds
 const TUBE = { steps: 600, sides: 6 };
+const FLOOR = 0.42;
 
 const clamp = (value: number) => Math.min(1, Math.max(0, value));
 const easeOut = (value: number) => 1 - (1 - clamp(value)) ** 3;
+const smooth = (value: number) => clamp(value) ** 2 * (3 - 2 * clamp(value));
 const heightOf = (hours: number) => 1.6 + hours * 0.32;
 
-export function createCity(stage: HTMLElement, { stops, colors, still, onPick }: Options) {
-  const renderer = new WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+export function createCity(stage: HTMLElement, { stops, colors, still, quality, onPick }: Options) {
+  const renderer = new WebGLRenderer({ antialias: false, powerPreference: "high-performance" });
   const canvas = renderer.domElement;
   const labels = document.createElement("div");
   labels.className = "labels";
   stage.prepend(canvas, labels);
 
   const scene = new Scene();
-  scene.background = new Color(colors.bg);
-  scene.fog = new Fog(colors.bg, 26, 88);
-  const camera = new PerspectiveCamera(42, 1, 0.1, 140);
-  scene.add(new HemisphereLight("#9cc4ff", "#05070b", 1.1));
-  const sun = new DirectionalLight("#cfe2ff", 1.6);
+  scene.fog = new Fog(HAZE, 30, 105);
+  const camera = new PerspectiveCamera(42, 1, 0.1, 300);
+  scene.add(new HemisphereLight("#8fb8ff", "#04070b", 0.9));
+  const sun = new DirectionalLight("#bcd6ff", 1.5);
   sun.position.set(-12, 18, 8);
   scene.add(sun);
+  const sky = makeSky(colors.signal, colors.text);
+  scene.add(sky);
 
   // ---- The road ----
   let z = 0;
@@ -86,15 +113,16 @@ export function createCity(stage: HTMLElement, { stops, colors, still, onPick }:
     return new Vector3(Math.sin(i * 0.62) * 3.6, 0.06, z);
   });
   const end = z;
+  const lastStop = Math.max(1, stops.length - 1);
   const curve = new CatmullRomCurve3(road);
   // Use the plain parameter, so stop 5 of 25 is always at 4/24 of the way along.
   curve.getPointAt = (u, target) => curve.getPoint(u, target);
   curve.getTangentAt = (u, target) => curve.getTangent(u, target);
-  const along = (stop: number) => curve.getPoint(clamp(stop / Math.max(1, stops.length - 1)));
+  const along = (stop: number, out = new Vector3()) => curve.getPoint(clamp(stop / lastStop), out);
 
   const roadGeometry = (radius: number) => new TubeGeometry(curve, TUBE.steps, radius, TUBE.sides);
-  scene.add(new Mesh(roadGeometry(0.09), new MeshBasicMaterial({ color: colors.line })));
-  const lit = new Mesh(roadGeometry(0.14), new MeshBasicMaterial({ color: colors.text }));
+  scene.add(new Mesh(roadGeometry(0.06), new MeshBasicMaterial({ color: colors.line })));
+  const lit = new Mesh(roadGeometry(0.07), new MeshBasicMaterial({ color: new Color(colors.text).multiplyScalar(0.6) }));
   scene.add(lit);
 
   const glowTexture = makeGlow();
@@ -106,87 +134,140 @@ export function createCity(stage: HTMLElement, { stops, colors, still, onPick }:
     return sprite;
   };
   const packet = new Mesh(new SphereGeometry(0.24, 16, 12), new MeshBasicMaterial({ color: colors.text }));
-  packet.add(glow(colors.text, 3, 0.6));
+  const shine = glow(colors.text, 2.6, 0.4);
+  shine.material.depthTest = false; // or the ground would cut it in half
+  packet.add(shine);
   scene.add(packet);
 
   // ---- Towers ----
+  const random = makeRandom(23);
   const targets: Object3D[] = [];
   const towers = stops.map((stop, i) => {
     const height = heightOf(stop.hours);
     const radius = stop.capstone ? 2.1 : 1.45;
     const side = i % 2 ? 1 : -1;
     const group = new Group();
-    group.position.set(road[i].x + side * (radius + 1.7), 0, road[i].z);
+    group.position.set(road[i].x + side * (radius + 1.9), 0, road[i].z);
 
-    const shape = new CylinderGeometry(radius, radius, height, 6);
-    shape.translate(0, height / 2, 0);
     const color = new Color(stop.color);
-    const body = new MeshStandardMaterial({
-      color: new Color(colors.surface).lerp(color, 0.12),
-      emissive: color,
-      emissiveIntensity: 0.05,
-      roughness: 0.45,
-      metalness: 0.35,
-    });
-    const mesh = new Mesh(shape, body);
-    mesh.userData.number = stop.number;
-    targets.push(mesh);
+    const glass = new Color(colors.surface).lerp(color, 0.1);
+    const windows = crisp(makeWindows(Math.round(height / FLOOR), [stop.color, stop.color, colors.text], stop.postponed ? 0.08 : 0.42, random));
+    const wall = new MeshStandardMaterial({ color: glass, roughness: 0.35, metalness: 0.5, emissive: "#fff", emissiveMap: windows, emissiveIntensity: 0.7 });
+    const deck = new MeshStandardMaterial({ color: glass, roughness: 0.6, metalness: 0.3, emissive: color, emissiveIntensity: 0.05 });
+    const edge = new LineBasicMaterial({ color, transparent: true, opacity: stop.postponed ? 0.35 : 0.85 });
 
-    const edge = new LineBasicMaterial({ color, transparent: true, opacity: stop.postponed ? 0.4 : 0.9 });
-    const outline = new LineSegments(new EdgesGeometry(shape), edge);
-    const floors = new LineSegments(
-      ringLines(radius * 1.004, height),
-      new LineBasicMaterial({ color, transparent: true, opacity: stop.postponed ? 0.08 : 0.22 }),
-    );
+    // Taller towers step in as they rise. Together the tiers always add up to `height`.
+    const steps = height > 7 ? [0, 0.58, 0.84, 1] : height > 3.6 ? [0, 0.72, 1] : [0, 1];
+    for (let tier = 0; tier < steps.length - 1; tier++) {
+      const low = steps[tier] * height;
+      const tall = (steps[tier + 1] - steps[tier]) * height;
+      const wide = radius * (1 - tier * 0.21);
+      const shape = new CylinderGeometry(wide, wide, tall, 6).translate(0, low + tall / 2, 0);
+      // Match the windows to real height, so floors line up from tier to tier.
+      const uv = shape.getAttribute("uv");
+      const spot = shape.getAttribute("position");
+      for (let v = 0; v < uv.count; v++) if (shape.getAttribute("normal").getY(v) === 0) uv.setY(v, spot.getY(v) / height);
+      const mesh = new Mesh(shape, [wall, deck, deck]);
+      mesh.userData.number = stop.number;
+      targets.push(mesh);
+      group.add(mesh, new LineSegments(new EdgesGeometry(shape), edge));
+    }
+    const topRadius = radius * (1 - (steps.length - 2) * 0.21);
+    const plinth = new CylinderGeometry(radius * 1.32, radius * 1.4, 0.22, 6).translate(0, 0.11, 0);
+    group.add(new Mesh(plinth, deck), new LineSegments(new EdgesGeometry(plinth), edge));
 
-    // The roof is solid once the project is under way.
-    const roofShape = new CylinderGeometry(radius * 0.72, radius * 0.72, 0.12, 6);
+    // A neon ring around the roof. It's brighter once the project is under way.
     const active = stop.done || stop.mission;
-    const roof = new Mesh(roofShape, new MeshBasicMaterial({ color: color.clone().multiplyScalar(active ? 1 : 0.35) }));
-    roof.position.y = height + 0.06;
-
-    const halo = glow(stop.color, radius * 7, 0);
+    const crown = new Mesh(
+      new TorusGeometry(topRadius * 0.8, 0.055, 6, 6).rotateX(Math.PI / 2).rotateY(Math.PI / 6),
+      new MeshBasicMaterial({ color: color.clone().multiplyScalar(active ? 1.5 : stop.postponed ? 0.4 : 0.8) }),
+    );
+    crown.position.y = height + 0.08;
+    const halo = glow(stop.color, radius * 6, 0);
     halo.position.y = height;
     halo.material.depthTest = false; // or the tower's own walls would cut into it
-    group.add(mesh, outline, floors, roof, halo);
+    group.add(crown, halo);
 
-    let crystal: LineSegments | undefined;
-    if (stop.capstone) {
-      crystal = new LineSegments(new EdgesGeometry(new OctahedronGeometry(0.95)), new LineBasicMaterial({ color }));
-      crystal.position.y = height + 2;
-      group.add(crystal);
-    }
+    // Above the roof: the project's icon, inside a crystal for capstones and a ring for the rest.
+    const sign = new Group();
+    const frame = stop.capstone
+      ? new LineSegments(new EdgesGeometry(new OctahedronGeometry(1.45)), new LineBasicMaterial({ color }))
+      : new Mesh(new TorusGeometry(0.95, 0.025, 4, 6), new MeshBasicMaterial({ color, transparent: true, opacity: 0.6 }));
+    const icon = makeSign(stop.icon, stop.color, 1.15, wake);
+    icon.userData.number = stop.number;
+    targets.push(icon);
+    sign.add(icon, frame);
+    sign.position.set(group.position.x, 0, group.position.z);
+    if (stop.mission) group.add(makeBeacon(stop.color));
 
     // A short line joins the tower to the road.
     const join = new BufferGeometry().setFromPoints([road[i], new Vector3(group.position.x, 0.06, group.position.z)]);
-    scene.add(group, new Line(join, new LineBasicMaterial({ color: colors.line })));
+    scene.add(group, sign, new Line(join, new LineBasicMaterial({ color: colors.line })));
 
     const label = document.createElement("span");
     const number = document.createElement("b");
     number.textContent = String(stop.number);
     label.append(number, ` ${stop.title}`);
     labels.append(label);
-    return { group, height, radius, body, halo, crystal, label, focus: 0, top: height + (stop.capstone ? 3.6 : 1.1) };
+    const lift = stop.capstone ? 1.9 : 1.35; // from the roof to the middle of the sign
+    return { group, height, wall, deck, halo, sign, frame, lift, label, labelWidth: 0, focus: 0, top: height + lift * 2 };
+  });
+
+  // ---- Beams: from the selected tower to each one that builds on it ----
+  const beams = stops.flatMap((from, a) => {
+    const count = stops.filter((to) => to.after.includes(from.id)).length;
+    return stops.flatMap((to, b) => {
+      if (b <= a || !to.after.includes(from.id)) return [];
+      const start = towers[a].group.position.clone().setY(towers[a].height + 0.2);
+      const finish = towers[b].group.position.clone().setY(towers[b].height + 0.2);
+      const middle = start.clone().lerp(finish, 0.5).setY(Math.max(start.y, finish.y) + 1.5 + Math.min(9, start.distanceTo(finish) * 0.16));
+      const material = makeBeam(colors.signal, 1 / Math.sqrt(count));
+      const mesh = new Mesh(new TubeGeometry(new QuadraticBezierCurve3(start, middle, finish), 64, 0.055, 6), material);
+      mesh.visible = false;
+      scene.add(mesh);
+      return [{ from: a, mesh, material }];
+    });
   });
 
   // ---- Phase gates: the road passes through one before each new phase ----
-  const gates: { at: number; material: MeshBasicMaterial }[] = [];
+  const gates: { at: number; material: MeshBasicMaterial; group: Group }[] = [];
   stops.forEach((stop, i) => {
     if (i === 0 || stops[i - 1].phase === stop.phase) return;
     const material = new MeshBasicMaterial({ color: colors.text, transparent: true });
-    const gate = new Mesh(new TorusGeometry(10, 0.07, 6, 6), material);
-    gates.push({ at: i - 0.5, material });
-    gate.position.copy(along(i - 0.5)).setY(5);
-    gate.rotation.z = Math.PI / 6;
-    scene.add(gate);
+    const group = new Group();
+    for (const [size, thick] of [[10, 0.08], [10.7, 0.03], [9.2, 0.03]]) group.add(new Mesh(new TorusGeometry(size, thick, 6, 6), material));
+    group.position.copy(along(i - 0.5)).setY(5);
+    group.rotation.z = Math.PI / 6;
+    gates.push({ at: i - 0.5, material, group });
+    scene.add(group);
   });
 
-  scene.add(makeSuburbs(end, road, colors.surface));
+  // ---- Surroundings ----
+  scene.add(makeSuburbs(end, road, colors.surface, [colors.sky, colors.text, colors.text]));
+  const plain = makeGround(end, colors.sky, false);
+  const mirror = quality === 2 ? makeGround(end, colors.sky, true) : undefined;
+  plain.visible = !mirror;
+  scene.add(plain);
+  if (mirror) scene.add(mirror);
+
+  const cars = Array.from({ length: 64 }, (_, i) => ({ at: random() * 12, speed: 0.35 + random() * 0.4, lane: i % 2 ? 0.62 : -0.62 }));
+  const carMesh = makeTraffic(cars.length, [colors.text, colors.sky], 0.55);
+  const planes = Array.from({ length: 34 }, () => ({ x: random() * 120, y: 7 + random() * 13, z: random() * 90, speed: 5 + random() * 9, way: random() < 0.5 ? -1 : 1 }));
+  const planeMesh = makeTraffic(planes.length, [colors.text, colors.sky, colors.signal], 1.1);
+  scene.add(carMesh, planeMesh);
+
+  // ---- Neon glow ----
+  const composer = new EffectComposer(renderer, new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 4 }));
+  const bloom = new UnrealBloomPass(new Vector2(1, 1), 0.5, 0.55, 0.45);
+  composer.addPass(new RenderPass(scene, camera));
+  composer.addPass(bloom);
+  composer.addPass(new OutputPass());
 
   // ---- Movement ----
   let target = 0;
   let at = 0;
   let focused = 0;
+  let lockedAt = 0; // when the current stop was selected
   let clock = 0;
   let last = 0;
   let frame = 0;
@@ -195,28 +276,32 @@ export function createCity(stage: HTMLElement, { stops, colors, still, onPick }:
   let width = 1;
   let height = 1;
   let free = 1; // share of the width that isn't behind the list
+  let slow = 0;
   const tilt = new Vector2();
   const tiltTo = new Vector2();
   const look = new Vector3();
   const spot = new Vector3();
+  const ahead = new Vector3();
+  const mover = new Object3D();
 
   /** The point the camera follows: between the road and the nearest tower, so it sways gently. */
   const focusAt = (stop: number, out: Vector3) => {
     const low = Math.floor(stop);
     const high = Math.min(low + 1, stops.length - 1);
-    const mix = stop - low;
-    const smooth = mix * mix * (3 - 2 * mix);
-    out.copy(towers[low].group.position).lerp(towers[high].group.position, smooth);
-    out.y = towers[low].height + (towers[high].height - towers[low].height) * smooth;
-    out.x += (along(stop).x - out.x) * 0.35;
+    const mix = smooth(stop - low);
+    out.copy(towers[low].group.position).lerp(towers[high].group.position, mix);
+    out.y = towers[low].height + (towers[high].height - towers[low].height) * mix;
+    out.x += (along(stop, spot).x - out.x) * 0.35;
     return out;
   };
 
   function render(now: number) {
     frame = 0;
-    const delta = Math.min(0.05, (now - last) / 1000 || 0);
+    const real = (now - last) / 1000 || 0;
+    const delta = Math.min(0.05, real);
     last = now;
     clock += delta;
+    watchSpeed(real);
     const ease = still ? 1 : 1 - Math.exp(-delta * 4.5);
     at += (target - at) * ease;
     if (Math.abs(target - at) < 0.001) at = target;
@@ -228,52 +313,109 @@ export function createCity(stage: HTMLElement, { stops, colors, still, onPick }:
     const back = height < 420 ? 1.2 : 1; // a short window needs more distance to fit a tower
     camera.position.set(
       look.x * 0.6 - 3 + tilt.x * 2.2 + (1 - arrive) * 16,
-      8 + tall * 0.7 + tilt.y * 1.2 + (1 - arrive) * 30,
-      look.z + (17 + tall * 0.8) * back + (1 - arrive) * 22,
+      7 + tall * 0.66 + tilt.y * 1.2 + (1 - arrive) * 32,
+      look.z + (17.5 + tall * 0.9) * back + (1 - arrive) * 26,
     );
-    camera.lookAt(look.x, tall * 0.5 + 0.6, look.z - 4);
+    camera.lookAt(look.x, tall * 0.55 + 1.2, look.z - 4);
+    // Lean into fast moves, like a drone.
+    if (!still) camera.rotateZ(Math.max(-0.07, Math.min(0.07, (at - target) * 0.05)));
+    sky.position.set(camera.position.x, 0, camera.position.z);
 
-    lit.geometry.setDrawRange(0, Math.floor(clamp(at / Math.max(1, stops.length - 1)) * TUBE.steps) * TUBE.sides * 6);
-    packet.position.copy(along(at)).setY(0.4);
+    lit.geometry.setDrawRange(0, Math.floor(clamp(at / lastStop) * TUBE.steps) * TUBE.sides * 6);
+    along(at, packet.position).setY(0.4);
 
     // Gates fade once passed, before they swing close to the camera.
-    for (const gate of gates) gate.material.opacity = 0.45 * (1 - clamp((at - gate.at - 0.2) / 0.6));
+    for (const gate of gates) {
+      gate.material.opacity = 0.6 * (1 - clamp((at - gate.at - 0.2) / 0.6));
+      gate.group.visible = gate.material.opacity > 0;
+    }
 
     towers.forEach((tower, i) => {
       // During the intro, towers rise out of the ground one after another.
       const risen = still ? 1 : easeOut((clock - 0.25 - Math.abs(i - at) * 0.09) / 1.1);
       // Once passed, they sink again, so a tall one never blocks the camera.
-      const passed = clamp((at - i - 0.1) / 0.75);
-      tower.group.scale.y = Math.max(0.001, risen * (1 - passed * passed * (3 - 2 * passed) * 0.93));
-      if (tower.crystal) tower.crystal.visible = passed < 0.6;
+      const passed = smooth((at - i - 0.1) / 0.75);
+      const scale = Math.max(0.001, risen * (1 - passed * 0.95));
+      tower.group.scale.y = scale;
       tower.focus += (Number(i === focused) - tower.focus) * ease;
-      const pulse = stops[i].mission && !still ? 0.28 + Math.sin(clock * 2.6) * 0.1 : stops[i].mission || stops[i].done ? 0.28 : 0;
-      tower.body.emissiveIntensity = 0.05 + tower.focus * 0.16;
-      tower.halo.material.opacity = Math.max(pulse, tower.focus * 0.42);
-      if (tower.crystal && !still) {
-        tower.crystal.rotation.y = clock * 0.6 + i;
-        tower.crystal.position.y = tower.height + 2 + Math.sin(clock * 1.4 + i) * 0.18;
-      }
+      const active = stops[i].mission || stops[i].done;
+      const pulse = !active ? 0 : stops[i].mission && !still ? 0.26 + Math.sin(clock * 2.6) * 0.1 : 0.26;
+      tower.wall.emissiveIntensity = 0.7 + tower.focus * 0.75;
+      tower.deck.emissiveIntensity = 0.05 + tower.focus * 0.3;
+      tower.halo.material.opacity = Math.max(pulse, tower.focus * 0.32) * (1 - passed);
+      tower.sign.visible = risen > 0.9 && passed < 0.4;
+      tower.sign.position.y = tower.height * scale + tower.lift + (still ? 0 : Math.sin(clock * 1.4 + i) * 0.12);
+      tower.sign.scale.setScalar(1 + tower.focus * 0.25);
+      if (!still) tower.frame.rotation.y = clock * 0.7 + i;
     });
 
-    renderer.render(scene, camera);
+    for (const { from, mesh, material } of beams) {
+      const reveal = still ? 1 : easeOut((clock - lockedAt - 0.45) / 1.2);
+      mesh.visible = from === focused && reveal > 0 && Math.abs(at - focused) < 0.6;
+      material.uniforms.reveal.value = reveal;
+      material.uniforms.time.value = clock;
+    }
+
+    moveTraffic();
+    composer.render(delta);
     placeLabels();
     if (!still || at !== target) wake();
+  }
+
+  function moveTraffic() {
+    // Both kinds loop through a stretch of the city around the camera.
+    cars.forEach((car, i) => {
+      const way = car.lane > 0 ? 1 : -1;
+      const place = at - 1.5 + ((((car.at + way * car.speed * clock - at) % 12) + 12) % 12);
+      along(place, mover.position);
+      along(place + 0.05, ahead);
+      mover.scale.setScalar(place > 0 && place < lastStop - 0.05 ? 1 : 0);
+      mover.lookAt(ahead);
+      mover.translateX(car.lane);
+      mover.position.y = 0.12;
+      mover.updateMatrix();
+      carMesh.setMatrixAt(i, mover.matrix);
+    });
+    carMesh.instanceMatrix.needsUpdate = true;
+    mover.scale.setScalar(1);
+    planes.forEach((plane, i) => {
+      const x = ((((plane.x + plane.way * plane.speed * clock) % 120) + 120) % 120) - 60;
+      const depth = ((((plane.z + camera.position.z) % 90) + 90) % 90) + 22;
+      mover.position.set(x, plane.y, camera.position.z - depth);
+      mover.rotation.set(0, Math.PI / 2, 0);
+      mover.updateMatrix();
+      planeMesh.setMatrixAt(i, mover.matrix);
+    });
+    planeMesh.instanceMatrix.needsUpdate = true;
+  }
+
+  // If frames keep coming late, give up the costly effects one at a time.
+  function watchSpeed(seconds: number) {
+    if (still || clock < INTRO || seconds > 0.25) return;
+    slow = Math.max(0, slow + (seconds > 0.027 ? 1 : -1));
+    if (slow < 45) return;
+    slow = 0;
+    if (mirror?.visible) {
+      mirror.visible = false;
+      plain.visible = true;
+    } else if (renderer.getPixelRatio() > 1) {
+      renderer.setPixelRatio(1);
+      composer.setPixelRatio(1);
+    } else bloom.enabled = false;
   }
 
   // Names the selected tower and the next few, skipping any that would overlap.
   function placeLabels() {
     const placed: { x: number; y: number; w: number }[] = [];
-    const order = [focused, focused + 1, focused + 2, focused + 3];
     const shown = new Set<number>();
-    for (const i of order) {
+    for (const i of [focused, focused + 1, focused + 2, focused + 3]) {
       const tower = towers[i];
       if (!tower) continue;
       spot.copy(tower.group.position).setY(tower.top * tower.group.scale.y).project(camera);
       const x = ((spot.x + 1) / 2) * width;
       let y = ((1 - spot.y) / 2) * height;
       if (i === focused) y = Math.max(y, 40); // the selected name always stays in view
-      const w = tower.label.offsetWidth || 160;
+      const w = (tower.labelWidth ||= tower.label.offsetWidth);
       const fits = spot.z < 1 && x - w / 2 > 4 && x + w / 2 < width * free - 4 && y > 34 && y < height;
       if (!fits || placed.some((other) => Math.abs(other.x - x) < (other.w + w) / 2 + 8 && Math.abs(other.y - y) < 34)) continue;
       placed.push({ x, y, w });
@@ -299,7 +441,7 @@ export function createCity(stage: HTMLElement, { stops, colors, still, onPick }:
       new Vector2(((event.clientX - box.left) / box.width) * 2 - 1, 1 - ((event.clientY - box.top) / box.height) * 2),
       camera,
     );
-    return raycaster.intersectObjects(targets, false)[0]?.object.userData.number as number | undefined;
+    return raycaster.intersectObjects(targets, false).find(({ object }) => object.parent?.visible)?.object.userData.number as number | undefined;
   };
   canvas.addEventListener("click", (event) => {
     const number = towerUnder(event);
@@ -322,8 +464,12 @@ export function createCity(stage: HTMLElement, { stops, colors, still, onPick }:
     /** `position` can sit between two stops: 1.5 is halfway from the first to the second. */
     moveTo(position: number, selected: number) {
       target = position - 1;
+      if (focused !== selected - 1) lockedAt = clock;
       focused = selected - 1;
-      if (!started) at = target;
+      if (!started) {
+        at = target;
+        lockedAt = still ? 0 : INTRO - 0.6; // hold the first beams until the camera lands
+      }
       started = true;
       wake();
     },
@@ -333,8 +479,11 @@ export function createCity(stage: HTMLElement, { stops, colors, still, onPick }:
       height = stage.clientHeight;
       if (!width || !height) return;
       free = freeShare;
-      renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+      const ratio = Math.min(devicePixelRatio, 1.5);
+      renderer.setPixelRatio(ratio);
       renderer.setSize(width, height);
+      composer.setPixelRatio(ratio);
+      composer.setSize(width, height);
       camera.aspect = width / height;
       // Slide the picture left, so the selected tower is centered in the open part.
       camera.setViewOffset(width, height, (width * (1 - free)) / 2, 0, width, height);
@@ -348,69 +497,19 @@ export function createCity(stage: HTMLElement, { stops, colors, still, onPick }:
       scene.traverse((object) => {
         const { geometry, material } = object as Partial<Mesh>;
         geometry?.dispose();
-        for (const one of [material].flat()) (one as Material | undefined)?.dispose();
+        for (const one of [material].flat() as (Material & { map?: Texture; emissiveMap?: Texture })[]) {
+          one?.map?.dispose();
+          one?.emissiveMap?.dispose();
+          one?.dispose();
+        }
       });
-      glowTexture.dispose();
+      mirror?.dispose?.();
+      bloom.dispose();
+      composer.dispose();
       renderer.dispose();
       renderer.forceContextLoss();
       canvas.remove();
       labels.remove();
     },
   };
-}
-
-/** One thin line around a tower for every floor. */
-function ringLines(radius: number, height: number): BufferGeometry {
-  const points: Vector3[] = [];
-  const corner = (i: number, y: number) =>
-    new Vector3(Math.sin((i * Math.PI) / 3) * radius, y, Math.cos((i * Math.PI) / 3) * radius);
-  for (let y = 0.5; y < height - 0.2; y += 0.5) {
-    for (let i = 0; i < 6; i++) points.push(corner(i, y), corner(i + 1, y));
-  }
-  return new BufferGeometry().setFromPoints(points);
-}
-
-/** Low, unlit blocks on both sides of the road. The same ones every time. */
-function makeSuburbs(end: number, road: Vector3[], surface: string): InstancedMesh {
-  const spots: { x: number; z: number; height: number }[] = [];
-  let seed = 7;
-  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  let nearest = 0;
-  for (let row = 0, z = 26; z > end - 80; z -= 2.75, row++) {
-    while (nearest < road.length - 1 && Math.abs(road[nearest + 1].z - z) < Math.abs(road[nearest].z - z)) nearest++;
-    for (let x = -58 + (row % 2) * 1.6; x < 58; x += 3.2) {
-      const away = Math.abs(x - road[nearest].x);
-      const chance = random();
-      const size = random();
-      if (away < 8.5 || chance < 0.25) continue;
-      spots.push({ x, z, height: 0.15 + size ** 3 * Math.min(9, (away - 7) * 0.42) });
-    }
-  }
-  const mesh = new InstancedMesh(
-    new CylinderGeometry(1.45, 1.45, 1, 6).translate(0, 0.5, 0),
-    new MeshStandardMaterial({ color: surface, roughness: 0.7, metalness: 0.2 }),
-    spots.length,
-  );
-  const holder = new Object3D();
-  spots.forEach(({ x, z, height }, i) => {
-    holder.position.set(x, 0, z);
-    holder.scale.set(1, height, 1);
-    holder.updateMatrix();
-    mesh.setMatrixAt(i, holder.matrix);
-  });
-  mesh.frustumCulled = false;
-  return mesh;
-}
-
-function makeGlow(): CanvasTexture {
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = 128;
-  const context = canvas.getContext("2d")!;
-  const fade = context.createRadialGradient(64, 64, 0, 64, 64, 64);
-  fade.addColorStop(0, "rgb(255 255 255 / 0.9)");
-  fade.addColorStop(0.3, "rgb(255 255 255 / 0.28)");
-  fade.addColorStop(1, "rgb(255 255 255 / 0)");
-  context.fillStyle = fade;
-  context.fillRect(0, 0, 128, 128);
-  return new CanvasTexture(canvas);
 }

@@ -28,6 +28,13 @@ const total = phases.reduce((sum, phase) => sum + phase.stops.length, 0);
   const wide = matchMedia("(min-width: 1000px)");
   const still = matchMedia("(prefers-reduced-motion: reduce)");
 
+  /** The drawing inside an icon. Repeated icons only point to the first copy on the page. */
+  function iconShapes(svg: Element | null): string {
+    const link = svg?.querySelector("use")?.getAttribute("href");
+    const source = link ? document.getElementById(link.slice(1)) : svg;
+    return source?.innerHTML ?? "";
+  }
+
   class RouteCity extends HTMLElement {
     private events = new AbortController();
     private city?: ReturnType<typeof createCity>;
@@ -76,6 +83,9 @@ const total = phases.reduce((sum, phase) => sum + phase.stops.length, 0);
         const token = (name: string) => getComputedStyle(this).getPropertyValue(name).trim();
         this.city = createCity(this.querySelector<HTMLElement>(".stage")!, {
           stops: this.stops.map((stop): CityStop => ({
+            id: stop.dataset.id!,
+            after: stop.dataset.after!.split(" "),
+            icon: iconShapes(stop.querySelector(".tile svg")),
             number: Number(stop.dataset.stop),
             title: stop.dataset.title!,
             phase: Number(stop.dataset.phase),
@@ -86,7 +96,8 @@ const total = phases.reduce((sum, phase) => sum + phase.stops.length, 0);
             postponed: stop.dataset.status === "postponed",
             color: getComputedStyle(stop).getPropertyValue("--status").trim(),
           })),
-          colors: { bg: token("--bg"), surface: token("--surface-2"), line: "#33445a", text: token("--text") },
+          colors: { surface: token("--surface-2"), line: "#33445a", text: token("--text"), signal: token("--signal"), sky: token("--sky") },
+          quality: wide.matches ? 2 : 1,
           still: still.matches,
           onPick: (number) => this.go(number),
         });
