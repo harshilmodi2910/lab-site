@@ -2,6 +2,7 @@
 // The project to work on now, with its next unchecked step in large type.
 import { Icon } from "astro-icon/components";
 import type { Project } from "../lib/project-schema";
+import PlateStack from "./PlateStack.astro";
 import StepProgress from "./StepProgress.astro";
 
 interface Props {
@@ -14,6 +15,7 @@ const at = project.steps.findIndex((step) => !step.done);
 
 <mission-card data-status={project.status} data-project={project.id} data-steps={JSON.stringify(project.steps)}>
   <section aria-labelledby="mission-title">
+    <div class="words">
     <div class="top">
       <h2 id="mission-title">{active ? "Current mission" : "Suggested next mission"}</h2>
       <a href={`/projects/${project.slug}/`}><span class="mono">{project.id}</span> {project.title}</a>
@@ -42,6 +44,8 @@ const at = project.steps.findIndex((step) => !step.done);
 
     <StepProgress project={project} />
     <p class="error" role="alert" hidden>This browser is blocking storage, so the step wasn't saved.</p>
+    </div>
+    <a class="tower" href={`/projects/${project.slug}/`} tabindex="-1" aria-hidden="true"><PlateStack project={project} open /></a>
   </section>
 </mission-card>
 
@@ -117,41 +121,48 @@ const at = project.steps.findIndex((step) => !step.done);
     display: grid;
   }
 
+  /* The tower stands in a pool of light, like the selected one in the roadmap model. */
   section {
-    position: relative;
+    display: grid;
+    gap: var(--space-5);
+    padding: var(--space-5);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    background:
+      radial-gradient(60% 46% at 50% 96%, #28323f, transparent) no-repeat 50% 100% / 100% 60%,
+      var(--surface-1);
+  }
+
+  .words {
     display: flex;
     flex-direction: column;
     gap: var(--space-5);
-    padding: var(--space-5);
-    overflow: hidden;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-card);
-    background: var(--surface-1);
+    min-width: 0;
   }
 
-  section::before {
-    content: "";
-    position: absolute;
-    inset: 0 0 auto;
-    height: 3px;
-    background: var(--status);
+  .tower {
+    display: block;
+    width: 112px;
+    margin-inline: auto;
   }
 
   .top {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    justify-content: space-between;
     gap: var(--space-1) var(--space-4);
   }
 
-  .top a {
+  .top h2 {
     color: var(--text-muted);
-    text-underline-offset: 4px;
+    font-size: var(--text-16);
+    font-weight: 400;
+    letter-spacing: 0;
   }
 
-  .top .mono {
-    color: var(--status);
+  .top a {
+    text-decoration-color: var(--text-muted);
+    text-underline-offset: 4px;
   }
 
   .next {
@@ -160,10 +171,10 @@ const at = project.steps.findIndex((step) => !step.done);
 
   .step {
     margin-top: var(--space-2);
-    font-size: var(--text-28);
-    font-weight: 600;
-    line-height: 1.25;
-    letter-spacing: -0.02em;
+    font-size: clamp(1.75rem, 1.2rem + 2vw, 3rem);
+    font-weight: 500;
+    line-height: 1.15;
+    letter-spacing: -0.03em;
     text-wrap: balance;
     overflow-wrap: anywhere;
   }
@@ -210,10 +221,35 @@ const at = project.steps.findIndex((step) => !step.done);
     font: 0.92em var(--font-mono);
   }
 
-  @media (min-width: 1200px) {
-    .step {
-      font-size: var(--text-40);
-      line-height: 1.15;
+  @media (min-width: 640px) {
+    section {
+      grid-template-columns: minmax(0, 1fr) minmax(130px, 26%);
+      align-items: end;
+      gap: var(--space-6);
+      padding: var(--space-6);
+      background:
+        radial-gradient(closest-side, #28323f, transparent) no-repeat 100% 100% / 46% 60%,
+        var(--surface-1);
+    }
+
+    .words {
+      align-self: stretch;
+      justify-content: space-between;
+    }
+
+    .next {
+      flex: none;
+    }
+
+    .tower {
+      width: 100%;
+      max-width: 210px;
+    }
+  }
+
+  @media (min-width: 1000px) {
+    section {
+      padding: var(--space-7);
     }
   }
 </style>

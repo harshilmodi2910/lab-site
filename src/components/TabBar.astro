@@ -12,6 +12,7 @@ const { pathname } = Astro.url;
       <a href={href} aria-current={isCurrent(href, pathname) ? "page" : undefined}>
         <Icon name={icon} size={20} aria-hidden="true" />
         {label}
+        {isCurrent(href, pathname) && <i class="here" />}
       </a>
     ))
   }
@@ -27,9 +28,10 @@ const { pathname } = Astro.url;
     grid-auto-flow: column;
     height: var(--tabbar-height);
     padding-bottom: env(safe-area-inset-bottom);
-    border-top: 1px solid var(--border);
-    background: rgb(7 10 15 / 0.88);
-    backdrop-filter: blur(14px);
+    border-top: 1px solid rgb(138 152 171 / 0.12);
+    background: rgb(7 10 15 / 0.82);
+    -webkit-backdrop-filter: blur(18px);
+    backdrop-filter: blur(18px);
   }
 
   a {
@@ -44,6 +46,14 @@ const { pathname } = Astro.url;
     font-weight: 500;
     line-height: 1.2;
     text-decoration: none;
+    transition:
+      color var(--fast) var(--ease),
+      transform var(--fast) var(--ease);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  a:active {
+    transform: scale(0.94);
   }
 
   a:focus-visible {
@@ -54,14 +64,15 @@ const { pathname } = Astro.url;
     color: var(--text);
   }
 
-  /* Bar on the top edge marks the current tab. */
-  a[aria-current]::before {
-    content: "";
+  /* The line above the current tab. It has a name, so it glides when the page changes. */
+  .here {
     position: absolute;
     top: -1px;
-    width: 40px;
+    width: 32px;
     height: 2px;
+    border-radius: 2px;
     background: var(--text);
+    view-transition-name: tab-here;
   }
 
   @media (min-width: 900px) {

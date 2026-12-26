@@ -29,7 +29,7 @@ const filters = [
 ---
 
 <Base title="Projects">
-  <PageHeading title="Projects" lede="Every lab and capstone on the roadmap." />
+  <PageHeading title="Projects" lede="Every lab and capstone. Each plate in a tower is one step." />
 
   <project-filters>
     <form role="search" aria-label="Filter projects">
@@ -112,6 +112,7 @@ const filters = [
       );
       const field = (name: string) => form.elements.namedItem(name) as HTMLInputElement | HTMLSelectElement;
 
+      let ready = false; // the first pass only sets the page up
       const apply = () => {
         const [q, tier, status, tag, sort] = FIELDS.map((name) => field(name).value.trim());
         const words = q.toLowerCase().split(/\s+/).filter(Boolean);
@@ -130,11 +131,30 @@ const filters = [
           matches.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
         }
 
+        // Cards slide to their new places, and new ones fade in.
+        const animate = this.isConnected && !matchMedia("(prefers-reduced-motion: reduce)").matches && ready;
+        const before = new Map<HTMLElement, DOMRect>();
+        if (animate) for (const item of items.values()) if (!item.hidden) before.set(item, item.getBoundingClientRect());
+
         for (const item of items.values()) item.hidden = true;
         for (const { slug } of matches) {
           const item = items.get(slug)!;
           item.hidden = false;
           grid.append(item);
+        }
+        if (animate) {
+          for (const { slug } of matches) {
+            const item = items.get(slug)!;
+            const now = item.getBoundingClientRect();
+            const old = before.get(item);
+            const near = now.top < innerHeight && now.bottom > 0;
+            if (!near && !(old && old.top < innerHeight && old.bottom > 0)) continue;
+            item.style.opacity = "";
+            const from = old
+              ? { transform: `translate(${old.left - now.left}px, ${old.top - now.top}px)` }
+              : { opacity: 0, transform: "scale(0.97)" };
+            item.animate([from, { opacity: 1, transform: "none" }], { duration: 380, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" });
+          }
         }
 
         const filtered = Boolean(q || tier || status || tag);
@@ -171,6 +191,7 @@ const filters = [
       document.addEventListener("astro:after-swap", () => setTimeout(readUrl), { once: true });
 
       form.addEventListener("input", () => {
+        ready = true;
         apply();
         saveToUrl();
       });
@@ -220,7 +241,7 @@ const filters = [
 
   .search:focus-within,
   .select:focus-within {
-    outline: 2px solid var(--signal);
+    outline: 2px solid var(--text-muted);
     outline-offset: 2px;
   }
 
@@ -327,7 +348,7 @@ const filters = [
     cursor: pointer;
   }
 
-  @media (min-width: 640px) {
+  @media (min-width: 760px) {
     .grid {
       grid-template-columns: repeat(2, 1fr);
     }

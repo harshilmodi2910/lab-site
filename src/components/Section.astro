@@ -11,7 +11,7 @@ const { id, title, icon } = Astro.props;
 
 <section id={id} aria-labelledby={`${id}-title`} data-reveal>
   <h2 id={`${id}-title`}>
-    <span class="tile"><Icon name={`lucide:${icon}`} size={18} aria-hidden="true" /></span>
+    <span class="tile"><Icon name={`lucide:${icon}`} size={22} aria-hidden="true" /></span>
     {title}
   </h2>
   <slot />
@@ -20,20 +20,15 @@ const { id, title, icon } = Astro.props;
 <style>
   h2 {
     display: flex;
+    font-size: var(--text-28);
+    letter-spacing: -0.02em;
     align-items: center;
     gap: var(--space-3);
     margin-bottom: var(--space-4);
   }
 
   .tile {
-    display: grid;
     flex: none;
-    place-items: center;
-    width: 36px;
-    height: 36px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-button);
-    background: var(--surface-2);
     color: var(--text-muted);
   }
 </style>

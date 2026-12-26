@@ -1,0 +1,175 @@
+---
+// Every project as a small tower, in roadmap order. Height is hours, green is done.
+import { STATUS_LABELS, formatHours } from "../lib/labels";
+import type { Project } from "../lib/project-schema";
+import { getPhases, hoursLeft } from "../lib/roadmap";
+import PlateStack from "./PlateStack.astro";
+
+interface Props {
+  projects: Project[];
+}
+const { projects } = Astro.props;
+const isDone = (project: Project) => project.status === "done";
+const done = projects.filter(isDone).length;
+const earlier = projects.filter((project) => project.tier === "shipped-earlier");
+const phases = getPhases(projects.filter((project) => project.tier !== "shipped-earlier"));
+const groups = [
+  ...(earlier.length ? [{ title: "Shipped earlier", items: earlier }] : []),
+  ...phases.map(({ title, stops }) => ({ title, items: stops.map((stop) => stop.project) })),
+];
+const hint = "Each tower is a project. The taller it is, the more hours it takes.";
+const about = (project: Project) =>
+  `${project.id} ${project.title}, ${formatHours(project.hoursEstimate).toLowerCase()}, ${STATUS_LABELS[project.status].toLowerCase()}`;
+---
+
+<sky-line data-hint={hint}>
+  <section aria-labelledby="progress-title">
+    <div class="top">
+      <h2 id="progress-title">Progress</h2>
+      <p><strong>{done}</strong> of {projects.length} projects done</p>
+      <p><strong>{hoursLeft(projects)}</strong> hours left</p>
+    </div>
+
+    <div class="groups">
+      {
+        groups.map(({ title, items }) => (
+          <div class="group" style={`--count:${items.length}`}>
+            <ul>
+              {items.map((project) => (
+                <li>
+                  <a href={`/projects/${project.slug}/`} aria-label={about(project)} data-about={about(project)}>
+                    <PlateStack project={project} />
+                  </a>
+                </li>
+              ))}
+            </ul>
+            <h3>{title}</h3>
+            <p class="muted">{items.filter(isDone).length} of {items.length} done</p>
+          </div>
+        ))
+      }
+    </div>
+
+    <p class="caption muted" aria-hidden="true">{hint}</p>
+  </section>
+</sky-line>
+
+<script>
+  class SkyLine extends HTMLElement {
+    connectedCallback() {
+      const caption = this.querySelector(".caption")!;
+      const show = (event: Event) => {
+        const link = (event.target as Element).closest<HTMLElement>("[data-about]");
+        caption.textContent = link?.dataset.about ?? this.dataset.hint!;
+      };
+      for (const type of ["pointerover", "focusin"]) this.addEventListener(type, show);
+      for (const type of ["pointerleave", "focusout"]) {
+        this.addEventListener(type, () => (caption.textContent = this.dataset.hint!));
+      }
+    }
+  }
+
+  if (!customElements.get("sky-line")) customElements.define("sky-line", SkyLine);
+</script>
+
+<style>
+  sky-line {
+    display: block;
+  }
+
+  .top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-1) var(--space-6);
+    color: var(--text-muted);
+  }
+
+  .top h2 {
+    flex: 1 0 100%;
+    color: var(--text);
+    font-size: var(--text-28);
+    letter-spacing: -0.02em;
+  }
+
+  strong {
+    color: var(--text);
+    font-size: var(--text-28);
+    font-weight: 500;
+    letter-spacing: -0.02em;
+  }
+
+  .groups {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-5);
+    margin-top: var(--space-4);
+  }
+
+  /* Each phase is as wide as its towers, so they all stay the same size. */
+  .group {
+    flex: 0 1 calc(var(--count) * 42px);
+    min-width: min(100%, max(calc(var(--count) * 34px), 8.5rem));
+  }
+
+  ul {
+    display: flex;
+    align-items: flex-end;
+    height: 96px;
+    margin-bottom: var(--space-3);
+    padding: 0;
+    border-bottom: 1px solid var(--border);
+    list-style: none;
+  }
+
+  li {
+    flex: 0 1 42px;
+    min-width: 0;
+  }
+
+  /* The whole column can be pointed at, not only the tower. */
+  a {
+    display: flex;
+    align-items: flex-end;
+    height: 96px;
+    border-radius: 6px;
+  }
+
+  a plate-stack {
+    width: 100%;
+  }
+
+  h3 {
+    font-size: var(--text-14);
+    font-weight: 500;
+    line-height: 1.35;
+  }
+
+  .group p,
+  .caption {
+    font-size: var(--text-14);
+  }
+
+  .caption {
+    min-height: 1.6em;
+    margin-top: var(--space-5);
+  }
+
+  @media (min-width: 640px) {
+    .top h2 {
+      flex: 1;
+    }
+  }
+
+  @media (min-width: 1200px) {
+    .groups {
+      flex-wrap: nowrap;
+      justify-content: space-between;
+      gap: var(--space-4);
+    }
+
+    .group {
+      min-width: 0;
+    }
+  }
+</style>

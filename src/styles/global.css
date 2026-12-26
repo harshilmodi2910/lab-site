@@ -25,17 +25,14 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* Faint 32px grid with a soft glow near the top. Fixed, so it doesn't scroll. */
+/* One soft light from above, like the lamp over the roadmap model. Fixed, so it doesn't scroll. */
 body::before {
   content: "";
   position: fixed;
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  background:
-    radial-gradient(60rem 26rem at 50% -8rem, #5ef2c21f, transparent 70%),
-    linear-gradient(var(--bg-grid) 1px, transparent 1px) 0 0 / 32px 32px,
-    linear-gradient(90deg, var(--bg-grid) 1px, transparent 1px) 50% 0 / 32px 32px;
+  background: radial-gradient(90rem 44rem at 50% -14rem, #1a222d, transparent 72%);
 }
 
 h1,
@@ -47,19 +44,13 @@ h3 {
 }
 
 h1 {
-  font-size: var(--text-28);
-  letter-spacing: -0.025em;
+  font-size: clamp(2rem, 1.5rem + 2.2vw, 3.5rem);
+  letter-spacing: -0.03em;
 }
 
 h2 {
   font-size: var(--text-20);
   letter-spacing: -0.01em;
-}
-
-@media (min-width: 640px) {
-  h1 {
-    font-size: var(--text-40);
-  }
 }
 
 p {
@@ -105,29 +96,35 @@ svg {
   gap: var(--space-2);
   min-height: 44px;
   padding: 0 var(--space-4);
-  border: 1px solid var(--signal);
+  border: 1px solid var(--border);
   border-radius: var(--radius-button);
-  color: var(--signal);
+  color: var(--text);
   font-weight: 500;
   text-decoration: none;
   white-space: nowrap;
   transition:
     background-color var(--fast) var(--ease),
-    box-shadow var(--fast) var(--ease);
+    border-color var(--fast) var(--ease),
+    transform var(--fast) var(--ease);
 }
 
 .button:hover {
-  background: #5ef2c214;
-  box-shadow: 0 0 20px var(--signal-dim);
+  border-color: var(--text-muted);
+}
+
+.button:active {
+  transform: scale(0.97);
 }
 
 .button--primary {
-  background: var(--signal);
+  border-color: var(--text);
+  background: var(--text);
   color: var(--bg);
 }
 
 .button--primary:hover {
-  background: #7ff6d0;
+  border-color: #fff;
+  background: #fff;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -138,6 +135,29 @@ svg {
     transition: none !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* The plates of a project's tower: stone at rest, paper when it's open. */
+plate-stack {
+  --plate-top: #56616e;
+  --plate-front: #3d4753;
+  --plate-side: #29313b;
+}
+
+plate-stack[data-status="postponed"] {
+  --plate-top: #38414c;
+  --plate-front: #2a313a;
+  --plate-side: #1d232b;
+}
+
+plate-stack.open,
+:is(a, article):hover plate-stack,
+:is(a, article):has(a:focus-visible) plate-stack,
+a:focus-visible plate-stack {
+  --lift: 3.6;
+  --plate-top: #f1f4f7;
+  --plate-front: #c3cad2;
+  --plate-side: #8a94a0;
 }
 
 /* One color per status. Components read it as --status. */
@@ -205,21 +225,50 @@ svg {
   display: none !important;
 }
 
-/* Page changes: a short crossfade, while a project card grows into its page. */
+/* Page changes: the old page fades out, then the new one rises into place. */
 ::view-transition-group(*) {
-  animation-duration: 360ms;
+  animation-duration: 480ms;
   animation-timing-function: var(--ease);
 }
 
-::view-transition-old(*),
-::view-transition-new(*) {
-  animation-duration: 200ms;
+::view-transition-old(root) {
+  animation: page-out 140ms ease-out both;
 }
 
-/* The header and tab bar stay put, above anything that moves. */
+::view-transition-new(root) {
+  animation: page-in 420ms var(--ease) 80ms both;
+}
+
+@keyframes page-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+/* A project's tower travels between pages. See src/lib/page-motion.ts. */
+::view-transition-old(tower),
+::view-transition-new(tower) {
+  height: 100%;
+  object-fit: contain;
+  object-position: bottom;
+}
+
+/* The header and tab bar stay put, and the marker for the current page glides over them. */
 ::view-transition-group(site-header),
 ::view-transition-group(tab-bar) {
   z-index: 1;
+}
+
+::view-transition-group(nav-here),
+::view-transition-group(tab-here) {
+  z-index: 2;
 }
 
 @media (prefers-reduced-motion: reduce) {

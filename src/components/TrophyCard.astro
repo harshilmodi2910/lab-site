@@ -49,23 +49,11 @@ const [lesson] = written(project.learned);
     border: 1px solid var(--border);
     border-radius: var(--radius-card);
     background: var(--surface-1);
-    transition:
-      transform var(--fast) var(--ease),
-      border-color var(--fast) var(--ease);
-  }
-
-  article::before {
-    content: "";
-    position: absolute;
-    inset: 0 0 auto;
-    z-index: 1;
-    height: 3px;
-    background: var(--signal);
+    transition: border-color 300ms var(--ease);
   }
 
   article:hover {
-    border-color: var(--signal);
-    transform: translateY(-2px);
+    border-color: #3a4757;
   }
 
   article:has(h2 a:focus-visible) {

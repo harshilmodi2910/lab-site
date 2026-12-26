@@ -3,7 +3,6 @@
 
   /* Surfaces */
   --bg: #070a0f;
-  --bg-grid: #0d131b;
   --surface-1: #0e141c;
   --surface-2: #141c27;
   --border: #1f2a38;
@@ -13,7 +12,7 @@
   --text-muted: #8a98ab;
 
   /* Signals: each one has a fixed meaning */
-  --signal: #5ef2c2; /* done, main call to action */
+  --signal: #5ef2c2; /* done */
   --signal-dim: #5ef2c233;
   --amber: #ffb547; /* in progress */
   --sky: #6cb8ff; /* planned */

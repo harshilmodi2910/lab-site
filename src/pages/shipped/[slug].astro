@@ -141,22 +141,10 @@ const missing = [
 
 <style>
   .hero {
-    position: relative;
     display: grid;
     gap: var(--space-5);
-    padding: var(--space-6) var(--space-5);
-    overflow: hidden;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-card);
-    background: radial-gradient(40rem 20rem at 100% 0, #5ef2c214, transparent) var(--surface-1);
-  }
-
-  .hero::before {
-    content: "";
-    position: absolute;
-    inset: 0 0 auto;
-    height: 3px;
-    background: var(--signal);
+    padding-bottom: var(--space-6);
+    border-bottom: 1px solid var(--border);
   }
 
   .line,
@@ -172,7 +160,6 @@ const missing = [
   }
 
   h1 {
-    font-size: var(--text-40);
     overflow-wrap: anywhere;
   }
 
@@ -303,14 +290,6 @@ const missing = [
   }
 
   @media (min-width: 640px) {
-    .hero {
-      padding: var(--space-7) var(--space-6);
-    }
-
-    h1 {
-      font-size: var(--text-56);
-    }
-
     .gallery {
       grid-template-columns: repeat(2, 1fr);
     }

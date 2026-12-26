@@ -1,9 +1,8 @@
 ---
-import { Icon } from "astro-icon/components";
-import { TOOL_ICONS } from "../lib/icons";
 import { TIER_LABELS, formatHours } from "../lib/labels";
 import type { Project } from "../lib/project-schema";
 import ImpactMeter from "./ImpactMeter.astro";
+import PlateStack from "./PlateStack.astro";
 import StatusChip from "./StatusChip.astro";
 import StepProgress from "./StepProgress.astro";
 
@@ -13,92 +12,68 @@ interface Props {
 const { project } = Astro.props;
 ---
 
-<article data-status={project.status} transition:name={`project-${project.slug}`}>
-  <div class="top">
-    <div class="ident">
-      <span class="tile">
-        <Icon name={`lucide:${TOOL_ICONS[project.tools[0].icon]}`} size={22} aria-hidden="true" />
-      </span>
-      <div>
-        <p class="mono id">{project.id}</p>
-        <p class="tier">{TIER_LABELS[project.tier]}</p>
-      </div>
-    </div>
-    <StatusChip project={project} />
+<article data-status={project.status}>
+  <div class="body">
+    <p class="line">
+      <span class="mono">{project.id}</span>
+      <StatusChip project={project} />
+    </p>
+    <h2><a href={`/projects/${project.slug}/`}>{project.title}</a></h2>
+    <p class="why">{project.whyItMatters}</p>
+    <p class="facts">
+      <span>{TIER_LABELS[project.tier]}</span>
+      <span>{formatHours(project.hoursEstimate)}</span>
+      <ImpactMeter level={project.jobImpact} />
+    </p>
   </div>
-
-  <h2><a href={`/projects/${project.slug}/`}>{project.title}</a></h2>
-
-  <p class="why">{project.whyItMatters}</p>
-
-  <ul class="tools" aria-label="Tools">
-    {
-      project.tools.map((tool) => (
-        <li title={tool.name}>
-          <Icon name={`lucide:${TOOL_ICONS[tool.icon]}`} size={18} aria-hidden="true" />
-          <span class="sr-only">{tool.name}</span>
-        </li>
-      ))
-    }
-  </ul>
-
-  <StepProgress project={project} />
-
-  <div class="facts">
-    <span>{formatHours(project.hoursEstimate)}</span>
-    <ImpactMeter level={project.jobImpact} />
-  </div>
+  <div class="tower"><PlateStack project={project} /></div>
+  <div class="steps"><StepProgress project={project} /></div>
 </article>
 
 <style>
   article {
     position: relative;
-    display: flex;
-    flex-direction: column;
+    display: grid;
+    grid-template: 1fr auto / minmax(0, 1fr) 92px;
     gap: var(--space-4);
     height: 100%;
     padding: var(--space-5);
-    overflow: hidden;
     border: 1px solid var(--border);
     border-radius: var(--radius-card);
-    background: linear-gradient(color-mix(in srgb, var(--status) 7%, transparent), transparent 7rem) var(--surface-1);
+    background: var(--surface-1);
     transition:
-      transform var(--fast) var(--ease),
-      border-color var(--fast) var(--ease),
-      background-color var(--fast) var(--ease);
-  }
-
-  /* Status strip along the top edge */
-  article::before {
-    content: "";
-    position: absolute;
-    inset: 0 0 auto;
-    height: 3px;
-    background: var(--status);
+      border-color 300ms var(--ease),
+      background-color 300ms var(--ease);
   }
 
   article:hover {
-    border-color: var(--status);
-    background-color: var(--surface-2);
-    transform: translateY(-2px);
+    border-color: #3a4757;
+    background: var(--surface-2);
   }
 
-  article:focus-within:has(a:focus-visible) {
+  article:has(a:focus-visible) {
     outline: 2px solid var(--signal);
     outline-offset: 3px;
   }
 
-  .top,
-  .facts {
+  .body {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
+    flex-direction: column;
     gap: var(--space-3);
   }
 
-  .id {
+  .line,
+  .facts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 var(--space-3);
     color: var(--text-muted);
     font-size: var(--text-14);
+  }
+
+  h2 {
+    overflow-wrap: anywhere;
   }
 
   h2 a {
@@ -111,47 +86,27 @@ const { project } = Astro.props;
     content: "";
     position: absolute;
     inset: 0;
-  }
-
-  .ident {
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-    line-height: 1.4;
-  }
-
-  .tile {
-    display: grid;
-    flex: none;
-    place-items: center;
-    width: 44px;
-    height: 44px;
-    border: 1px solid color-mix(in srgb, var(--status) 35%, var(--border));
-    border-radius: var(--radius-button);
-    background: var(--surface-2);
-    color: var(--status);
-  }
-
-  .tier {
-    color: var(--text-muted);
-    font-size: var(--text-14);
+    z-index: 1;
   }
 
   .why {
     flex: 1;
+    color: var(--text-muted);
     line-height: 1.5;
   }
 
-  .tools {
-    display: flex;
-    gap: var(--space-4);
-    padding: 0;
-    color: var(--text-muted);
-    list-style: none;
+  .tower {
+    align-self: end;
   }
 
-  .facts {
-    color: var(--text-muted);
-    font-size: var(--text-14);
+  .steps {
+    grid-column: 1 / -1;
+  }
+
+  @media (max-width: 420px) {
+    article {
+      grid-template-columns: minmax(0, 1fr) 76px;
+      padding: var(--space-4);
+    }
   }
 </style>

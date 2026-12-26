@@ -28,7 +28,7 @@ const hint = "Point at a project to see what it builds on and what it leads to."
 
     <div class="map">
       <div class="scroll">
-        {/* The viewBox has a margin on the left for lines that bow outward, and room for the glow. */}
+        {/* The viewBox has a margin on the left for lines that bow outward. */}
         <svg viewBox={`-20 0 ${TREE.width + 40} ${height}`} role="group" aria-labelledby="tree-title">
           {columns.map(({ tier, x }) => <text class="tier" x={x} y="18">{TIER_LABELS[tier]}</text>)}
           <g class="edges" aria-hidden="true">
@@ -45,7 +45,6 @@ const hint = "Point at a project to see what it builds on and what it leads to."
                 data-summary={summary}
                 aria-description={summary}
               >
-                {project.status === "in-progress" && <rect class="pulse" width={w} height={h} rx="10" />}
                 <rect class="box" width={w} height={h} rx="10" />
                 <text x="12" y="21" class="id">{`${project.id} `}</text>
                 <circle cx={w - 15} cy="16.5" r="4" />
@@ -122,13 +121,6 @@ const hint = "Point at a project to see what it builds on and what it leads to."
     display: block;
   }
 
-  section {
-    padding: var(--space-5);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-card);
-    background: var(--surface-1);
-  }
-
   .top {
     display: flex;
     flex-wrap: wrap;
@@ -136,6 +128,11 @@ const hint = "Point at a project to see what it builds on and what it leads to."
     justify-content: space-between;
     gap: var(--space-2) var(--space-5);
     margin-bottom: var(--space-5);
+  }
+
+  h2 {
+    font-size: var(--text-28);
+    letter-spacing: -0.02em;
   }
 
   ol,
@@ -205,8 +202,8 @@ const hint = "Point at a project to see what it builds on and what it leads to."
 
   .edges path {
     fill: none;
-    stroke: #33445a;
-    stroke-width: 1.25;
+    stroke: #2b3644;
+    stroke-width: 1;
     transition: opacity var(--fast) var(--ease);
   }
 
@@ -225,32 +222,21 @@ const hint = "Point at a project to see what it builds on and what it leads to."
   }
 
   .box {
-    fill: var(--surface-2);
-    stroke: var(--status);
-    stroke-width: 1.5;
+    fill: var(--surface-1);
+    stroke: var(--border);
+    transition: stroke var(--fast) var(--ease), fill var(--fast) var(--ease);
   }
 
   .node circle {
     fill: var(--status);
   }
 
-  .node[data-status="planned"] .box {
-    fill: var(--surface-1);
-    stroke: rgb(108 184 255 / 0.4);
-  }
-
-  .node[data-status="planned"] circle {
-    opacity: 0.55;
+  .node[data-status="in-progress"] .box {
+    stroke: var(--status);
   }
 
   .node[data-status="postponed"] .box {
-    fill: var(--surface-1);
     stroke-dasharray: 4 4;
-    stroke-opacity: 0.6;
-  }
-
-  .node[data-status="done"] .box {
-    filter: drop-shadow(0 0 7px rgb(94 242 194 / 0.45));
   }
 
   /* Unrelated projects fade, but their boxes stay solid so lines don't cross the text. */
@@ -260,12 +246,12 @@ const hint = "Point at a project to see what it builds on and what it leads to."
   }
 
   .node.far .box {
-    filter: none;
-    stroke-opacity: 0.3;
+    stroke-opacity: 0.4;
   }
 
   .node:hover .box {
     fill: var(--surface-2);
+    stroke: var(--text-muted);
   }
 
   .node:focus-visible .box {
@@ -273,23 +259,6 @@ const hint = "Point at a project to see what it builds on and what it leads to."
     stroke-width: 3;
     stroke-dasharray: none;
     stroke-opacity: 1;
-  }
-
-  .pulse {
-    fill: none;
-    stroke: var(--amber);
-    stroke-width: 5;
-    transform-box: fill-box;
-    transform-origin: center;
-    opacity: 0.25;
-    animation: pulse 2.4s ease-in-out infinite;
-  }
-
-  @keyframes pulse {
-    50% {
-      opacity: 0.6;
-      transform: scale(1.03, 1.06);
-    }
   }
 
   .caption {
@@ -336,11 +305,11 @@ const hint = "Point at a project to see what it builds on and what it leads to."
 
   .list ol i {
     position: relative;
-    box-shadow: 0 0 0 4px var(--surface-1);
+    box-shadow: 0 0 0 4px var(--bg);
   }
 
   .list ol li:not([data-status="done"], [data-status="in-progress"]) i {
-    background: var(--surface-1);
+    background: var(--bg);
   }
 
   .name .mono,
@@ -353,7 +322,14 @@ const hint = "Point at a project to see what it builds on and what it leads to."
     grid-column: 2;
   }
 
-  @media (min-width: 900px) {
+  @media (min-width: 640px) and (max-width: 1099.98px) {
+    .list {
+      grid-template-columns: repeat(2, 1fr);
+      gap: var(--space-6);
+    }
+  }
+
+  @media (min-width: 1100px) {
     .map {
       display: block;
     }

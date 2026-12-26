@@ -13,7 +13,7 @@ const shipped = isShipped(project);
 
 <span class:list={["status", { shipped }]} data-status={project.status}>
   {shipped ? <Icon name="lucide:rocket" size={14} aria-hidden="true" /> : <span class="dot" />}
-  {shipped ? "SHIPPED" : STATUS_LABELS[project.status]}
+  {shipped ? "Shipped" : STATUS_LABELS[project.status]}
 </span>
 
 <style>
@@ -21,25 +21,21 @@ const shipped = isShipped(project);
     display: inline-flex;
     align-items: center;
     gap: var(--space-2);
-    color: var(--status);
+    color: var(--text-muted);
     font-size: var(--text-14);
     font-weight: 500;
     line-height: 28px;
     white-space: nowrap;
   }
 
-  .shipped {
-    padding: 0 var(--space-3);
-    border-radius: var(--radius-chip);
-    background: var(--signal-dim);
-    font-family: var(--font-mono);
-    letter-spacing: 0.04em;
+  .status :global(svg) {
+    color: var(--status);
   }
 
   .dot {
     width: 8px;
     height: 8px;
     border-radius: 50%;
-    background: currentColor;
+    background: var(--status);
   }
 </style>

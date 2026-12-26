@@ -1,0 +1,144 @@
+---
+// A project drawn as a stack of plates, like its tower in the roadmap model:
+// one plate per step, and the height is the hours. Every tower shares one scale.
+import type { Project } from "../lib/project-schema";
+
+interface Props {
+  project: Project;
+  open?: boolean; // lifted apart and lit, for the one project a page is about
+}
+const { project, open = false } = Astro.props;
+
+const LIFT = 3.6; // between plates when open. Matches --lift in global.css
+const count = Math.max(1, project.steps.length);
+const height = 27 + project.hoursEstimate * 5.25;
+const pitch = height / count;
+const thick = count > 1 ? pitch - 1.6 : pitch;
+const half = project.tier === "capstone" ? 37 : 29;
+const round = (value: number) => Math.round(value * 10) / 10;
+
+// The corners of a plate, seen from the same angle as the model: left, front, right, back.
+const corners = [[-1.299, -0.27], [-0.557, 0.63], [1.299, 0.27], [0.557, -0.63]].map(([x, y]) => [x * half, y * half]);
+const at = (corner: number, up: number) => `${round(corners[corner][0])} ${round(corners[corner][1] - up)}`;
+
+const plates = Array.from({ length: count }, (_, i) => {
+  const low = i * pitch;
+  const high = low + thick;
+  return {
+    top: `M${at(0, high)}L${at(1, high)}L${at(2, high)}L${at(3, high)}Z`,
+    side: `M${at(0, low)}L${at(1, low)}L${at(1, high)}L${at(0, high)}Z`,
+    front: `M${at(1, low)}L${at(2, low)}L${at(2, high)}L${at(1, high)}Z`,
+    done: project.status === "done" || Boolean(project.steps[i]?.done),
+  };
+});
+const headroom = height + count * LIFT + 26;
+const live = project.status !== "done" && project.steps.length > 0;
+---
+
+<plate-stack
+  class:list={{ open }}
+  data-status={project.status}
+  data-tower={project.slug}
+  data-project={project.id}
+  data-steps={live ? JSON.stringify(project.steps) : undefined}
+  aria-hidden="true"
+>
+  <svg viewBox={`-50 ${-round(headroom)} 100 ${round(headroom + 26)}`}>
+    {
+      plates.map(({ top, side, front, done }, i) => (
+        <g class:list={["plate", { done, last: i === count - 1 }]} style={`--i:${i}`}>
+          <path class="side" d={side} />
+          <path class="front" d={front} />
+          <path class="top" d={top} />
+        </g>
+      ))
+    }
+  </svg>
+</plate-stack>
+
+<script>
+  import { PROGRESS_EVENT, isStepDone, type Step } from "../lib/progress";
+
+  // Colors in a plate when its step is ticked, in this tab or another.
+  class PlateStack extends HTMLElement {
+    connectedCallback() {
+      if (!this.dataset.steps) return;
+      this.update();
+      window.addEventListener(PROGRESS_EVENT, this.update);
+      window.addEventListener("storage", this.update);
+    }
+
+    disconnectedCallback() {
+      window.removeEventListener(PROGRESS_EVENT, this.update);
+      window.removeEventListener("storage", this.update);
+    }
+
+    update = () => {
+      const steps = JSON.parse(this.dataset.steps!) as Step[];
+      this.querySelectorAll(".plate").forEach((plate, i) => {
+        plate.classList.toggle("done", isStepDone(this.dataset.project!, steps[i]));
+      });
+    };
+  }
+
+  if (!customElements.get("plate-stack")) customElements.define("plate-stack", PlateStack);
+</script>
+
+<style>
+  plate-stack {
+    display: block;
+  }
+
+  svg {
+    width: 100%;
+    height: auto;
+    overflow: visible;
+  }
+
+  .plate {
+    transform: translateY(calc(var(--i) * var(--lift, 0) * -1px));
+    transition: transform 600ms var(--ease) calc(var(--i) * 14ms);
+  }
+
+  path {
+    stroke-width: 0.8;
+    stroke-linejoin: round;
+    transition:
+      fill 400ms var(--ease),
+      stroke 400ms var(--ease);
+  }
+
+  .top {
+    fill: var(--plate-top);
+    stroke: var(--plate-top);
+  }
+
+  .front {
+    fill: var(--plate-front);
+    stroke: var(--plate-front);
+  }
+
+  .side {
+    fill: var(--plate-side);
+    stroke: var(--plate-side);
+  }
+
+  /* Color is only for facts: a finished step, or what you're working on now. */
+  [data-status="in-progress"] .last {
+    --plate-top: #ffb547;
+    --plate-front: #cf8d2c;
+    --plate-side: #8d6020;
+  }
+
+  [data-status="blocked"] .last {
+    --plate-top: #ff6b8a;
+    --plate-front: #c94c68;
+    --plate-side: #863446;
+  }
+
+  .plate.done {
+    --plate-top: #5ef2c2;
+    --plate-front: #3fbf98;
+    --plate-side: #287a62;
+  }
+</style>

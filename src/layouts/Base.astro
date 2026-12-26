@@ -45,7 +45,10 @@ const { title, description = "Private tracker for my security projects." } = Ast
 </html>
 
 <script>
+  import { setUpPageMotion } from "../lib/page-motion";
   import { setUpReveals } from "../lib/reveal";
+
+  setUpPageMotion();
 
   // Runs on the first load and after every page change.
   document.addEventListener("astro:page-load", setUpReveals);
