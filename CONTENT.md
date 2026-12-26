@@ -104,6 +104,12 @@ usernames and IP addresses first.
 
 The full list of fields and rules is in `src/lib/project-schema.ts`.
 
+## Change the roadmap phases
+
+The roadmap page groups projects into phases. Their names, descriptions and the
+project each one ends on are at the top of `src/lib/roadmap.ts`. New projects join
+a phase by their `order`.
+
 ## Change a diagram
 
 Edit the Mermaid text under `diagram`. It must start with `flowchart LR` or
