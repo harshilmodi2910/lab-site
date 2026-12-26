@@ -1,0 +1,498 @@
+---
+// The roadmap as rings around a core, one ring per phase. The ring turns until the
+// selected stop sits on the pointer. It's a picture of the list beside it, so
+// screen readers and the keyboard use the list instead.
+import { Icon } from "astro-icon/components";
+import type { Project } from "../lib/project-schema";
+import { type Phase, buildOrbits } from "../lib/roadmap";
+
+interface Props {
+  phases: Phase[];
+  mission?: Project;
+}
+const { phases, mission } = Astro.props;
+const orbits = buildOrbits(phases);
+const total = phases.reduce((sum, phase) => sum + phase.stops.length, 0);
+const start = phases.flatMap((phase) => phase.stops).find(({ project }) => project === mission)?.number ?? 1;
+const HEX = "M0-15 13-7.5v15L0 15-13 7.5v-15Z"; // the hexagon from the logo
+---
+
+<orbit-dial data-start={start}>
+  <div class="dial" aria-hidden="true">
+    <div class="sweep"></div>
+    <svg viewBox="-300 -300 600 600">
+      <circle class="rim" r="297" pathLength="180" />
+      <path class="pointer" d="M62 0H300" />
+      {
+        orbits.map(({ radius, stops }, i) => (
+          <g class="ring" data-ring={i}>
+            <circle class="track" r={radius} />
+            <circle class="lit" r={radius} pathLength={stops.length} stroke-dasharray={`0 ${stops.length}`} />
+            {stops.map(({ project, number, angle }) => (
+              <g transform={`rotate(${angle}) translate(${radius}) rotate(${-angle})`}>
+                <g class="upright">
+                  <a
+                    class:list={["node", { capstone: project.tier === "capstone", mission: project === mission }]}
+                    href={`#${project.id.toLowerCase()}`}
+                    tabindex="-1"
+                    data-number={number}
+                    data-angle={angle}
+                    data-status={project.status}
+                    data-title={project.title}
+                    data-href={`/projects/${project.slug}/`}
+                  >
+                    <title>{`${project.id} ${project.title}`}</title>
+                    <circle class="hit" r="21" />
+                    {project === mission && <path class="halo" d={HEX} />}
+                    <path class="hex" d={HEX} />
+                    <text y="4">{number}</text>
+                  </a>
+                </g>
+              </g>
+            ))}
+          </g>
+        ))
+      }
+      <circle class="signal" r="5" />
+      <path class="core" d={HEX} transform="scale(3.9)" />
+      <text class="count" y="10">{start}</text>
+      <text class="of" y="31">of {total}</text>
+    </svg>
+  </div>
+
+  <div class="caption">
+    <button type="button" data-step="-1" aria-label="Previous stop">
+      <Icon name="lucide:arrow-left" size={20} aria-hidden="true" />
+    </button>
+    <p aria-live="polite"><a class="open" href={mission ? `/projects/${mission.slug}/` : "#phase-1"}>{mission?.title}</a></p>
+    <button type="button" data-step="1" aria-label="Next stop">
+      <Icon name="lucide:arrow-right" size={20} aria-hidden="true" />
+    </button>
+  </div>
+
+  <nav aria-label="Phases">
+    {phases.map(({ id, title }, i) => <a href={`#${id}`} data-phase={i} class:list={{ on: i === 0 }}>{title}</a>)}
+  </nav>
+</orbit-dial>
+
+<script>
+  // Milliseconds
+  const TURN = 800; // matches --turn below
+  const INTRO = 1500;
+
+  const wide = matchMedia("(min-width: 1000px)");
+  const still = matchMedia("(prefers-reduced-motion: reduce)");
+
+  class OrbitDial extends HTMLElement {
+    private events = new AbortController();
+    private angles: number[] = [];
+    private selected = 0;
+    private timer = 0;
+    private frame = 0;
+
+    connectedCallback() {
+      this.events = new AbortController();
+      const rings = this.rings;
+      this.angles = rings.map(() => 0);
+      const start = Number(this.dataset.start);
+
+      const { signal } = this.events;
+      const options = { signal, passive: true };
+      addEventListener("scroll", this.follow, options);
+      addEventListener("resize", this.follow, options);
+
+      this.addEventListener("click", (event) => {
+        const target = event.target as Element;
+        const node = target.closest<SVGAElement>(".node");
+        const step = target.closest<HTMLElement>("[data-step]")?.dataset.step;
+        const phase = target.closest<HTMLElement>("[data-phase]")?.dataset.phase;
+        if (step) this.select(Math.min(this.nodes.length, Math.max(1, this.selected + Number(step))));
+        else if (node) this.go(event, Number(node.dataset.number));
+        else if (phase && wide.matches) this.go(event, Number(rings[Number(phase)].querySelector<SVGAElement>(".node")!.dataset.number));
+      }, { signal });
+
+      // Tabbing through the list turns the dial too.
+      document.querySelector("[data-stops]")?.addEventListener("focusin", (event) => {
+        const stop = (event.target as Element).closest<HTMLElement>("[data-stop]");
+        if (stop) this.select(Number(stop.dataset.stop));
+      }, { signal });
+
+      if (!wide.matches) this.select(start);
+      else this.follow();
+      if (!still.matches) this.intro();
+    }
+
+    disconnectedCallback() {
+      this.events.abort();
+      clearTimeout(this.timer);
+      cancelAnimationFrame(this.frame);
+    }
+
+    private get rings() {
+      return [...this.querySelectorAll<SVGGElement>(".ring")];
+    }
+
+    private get nodes() {
+      return [...this.querySelectorAll<SVGAElement>(".node")];
+    }
+
+    // Wide screens: the page's scroll position picks the stop. The reading line slides
+    // from the top of the list to the bottom, so the first and last stops both get a turn.
+    private follow = () => {
+      cancelAnimationFrame(this.frame);
+      this.frame = requestAnimationFrame(() => {
+        if (!wide.matches) return;
+        const { list, room } = this.measure();
+        const line = list.top + list.height * Math.min(1, Math.max(0, scrollY / room));
+        const stops = [...document.querySelectorAll<HTMLElement>("[data-stop]")];
+        const passed = stops.filter((stop) => stop.getBoundingClientRect().top <= line);
+        this.select(Number((passed.at(-1) ?? stops[0]).dataset.stop));
+      });
+    };
+
+    private measure() {
+      const list = document.querySelector("[data-stops]")!.getBoundingClientRect();
+      return { list, room: Math.max(1, document.documentElement.scrollHeight - innerHeight) };
+    }
+
+    /** Scrolls to where the reading line meets this stop. On small screens, just turns the dial. */
+    private go(event: Event, number: number) {
+      event.preventDefault();
+      if (!wide.matches) return this.select(number);
+      const { list, room } = this.measure();
+      const stop = document.querySelector(`[data-stop="${number}"]`)!.getBoundingClientRect();
+      const middle = (stop.top + stop.height / 2 - list.top) / list.height;
+      scrollTo({ top: middle * room, behavior: still.matches ? "auto" : "smooth" });
+    }
+
+    private select(number: number) {
+      if (number === this.selected) return;
+      this.selected = number;
+      const node = this.querySelector<SVGAElement>(`.node[data-number="${number}"]`)!;
+      const ring = Number(node.closest<SVGGElement>(".ring")!.dataset.ring);
+
+      this.rings.forEach((el, i) => {
+        const nodes = [...el.querySelectorAll<SVGAElement>(".node")];
+        const angleOf = (at: SVGAElement) => Number(at.dataset.angle);
+        // The other rings rest with the pointer in a gap, and shift a little with every stop.
+        const gap = 360 / nodes.length;
+        const target = i === ring ? -angleOf(node) : gap * (0.5 + ((number + i) % 3 - 1) * 0.15);
+        // Always turn the short way round.
+        const turn = ((((target - this.angles[i]) % 360) + 540) % 360) - 180;
+        this.angles[i] += turn;
+        el.style.setProperty("--angle", `${this.angles[i]}deg`);
+        el.classList.toggle("on", i === ring);
+        const reached = i < ring ? nodes.length : i > ring ? 0 : nodes.indexOf(node);
+        el.querySelector<SVGCircleElement>(".lit")!.style.strokeDasharray = `${reached} ${nodes.length}`;
+      });
+
+      for (const other of this.nodes) other.classList.toggle("on", other === node);
+      for (const stop of document.querySelectorAll<HTMLElement>("[data-stop]")) {
+        stop.classList.toggle("on", Number(stop.dataset.stop) === number);
+      }
+      this.querySelectorAll("[data-phase]").forEach((link, i) => link.classList.toggle("on", i === ring));
+      this.querySelector(".count")!.textContent = String(number);
+      const open = this.querySelector<HTMLAnchorElement>(".open")!;
+      open.textContent = node.dataset.title!;
+      open.href = node.dataset.href!;
+      this.querySelector<HTMLButtonElement>('[data-step="-1"]')!.disabled = number === 1;
+      this.querySelector<HTMLButtonElement>('[data-step="1"]')!.disabled = number === this.nodes.length;
+
+      // Once the ring has locked in, a signal runs out along the pointer.
+      clearTimeout(this.timer);
+      if (still.matches) return;
+      const radius = Number(this.rings[ring].querySelector(".track")!.getAttribute("r"));
+      this.timer = window.setTimeout(() => {
+        this.querySelector(".signal")!.animate(
+          [
+            { transform: `translateX(${radius}px)`, opacity: 0 },
+            { opacity: 1, offset: 0.3 },
+            { transform: "translateX(300px)", opacity: 0 },
+          ],
+          { duration: 600, easing: "ease-out" },
+        );
+      }, TURN * 0.7);
+    }
+
+    // The rings spin up into place, from the inside out.
+    private intro() {
+      this.rings.forEach((ring, i) => {
+        const timing = { duration: INTRO, delay: i * 90, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)", fill: "backwards" } as const;
+        const spin = (i % 2 ? 1 : -1) * (200 - i * 25);
+        const add = (deg: number) => [{ transform: `rotate(${deg}deg)` }, { transform: "rotate(0deg)" }];
+        ring.animate(add(spin), { ...timing, composite: "add" });
+        for (const node of ring.querySelectorAll(".upright")) node.animate(add(-spin), { ...timing, composite: "add" });
+        ring.animate([{ opacity: 0 }, { opacity: 1 }], { ...timing, duration: 500 });
+      });
+    }
+  }
+
+  if (!customElements.get("orbit-dial")) customElements.define("orbit-dial", OrbitDial);
+</script>
+
+<style>
+  orbit-dial {
+    --turn: 800ms;
+    display: grid;
+    gap: var(--space-4);
+    justify-items: center;
+  }
+
+  .dial {
+    position: relative;
+    width: min(100%, 600px, calc(100dvh - var(--header-height) - 150px));
+    min-width: min(100%, 320px);
+    aspect-ratio: 1;
+    overflow: clip; /* the sweep's corners stick out as it turns */
+  }
+
+  .dial svg {
+    position: relative;
+    width: 100%;
+    overflow: visible;
+  }
+
+  /* ---- Backdrop ---- */
+  .sweep {
+    position: absolute;
+    inset: 0.8%;
+    border-radius: 50%;
+    background:
+      conic-gradient(transparent 0 78%, #5ef2c226 100%),
+      radial-gradient(#5ef2c20f, transparent 70%),
+      var(--surface-1);
+    animation: sweep 9s linear infinite;
+  }
+
+  @keyframes sweep {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  circle {
+    fill: none;
+  }
+
+  .rim {
+    stroke: #33445a;
+    stroke-width: 6;
+    stroke-dasharray: 0.25 0.75;
+  }
+
+  .pointer {
+    stroke: var(--text);
+    stroke-width: 1.5;
+    opacity: 0.5;
+  }
+
+  .signal {
+    fill: var(--text);
+    opacity: 0;
+  }
+
+  /* ---- Rings ---- */
+  .ring {
+    transform: rotate(var(--angle, 0deg));
+    transition: transform var(--turn) var(--ease);
+  }
+
+  /* Turns each number back upright, in step with its ring. */
+  .upright {
+    transform: rotate(calc(-1 * var(--angle, 0deg)));
+    transition: transform var(--turn) var(--ease);
+  }
+
+  .track {
+    stroke: #2a3849;
+    stroke-width: 1.5;
+  }
+
+  .lit {
+    stroke: var(--text-muted);
+    stroke-width: 2;
+    transition: stroke-dasharray var(--turn) var(--ease);
+  }
+
+  .node {
+    outline: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .hit {
+    fill: transparent;
+  }
+
+  .hex {
+    fill: var(--surface-1);
+    stroke: var(--status);
+    stroke-width: 1.5;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+    transition: transform 400ms var(--ease);
+  }
+
+  .capstone .hex {
+    fill: color-mix(in srgb, var(--status) 26%, var(--surface-1));
+    transform: scale(1.25);
+  }
+
+  .node[data-status="done"] .hex,
+  .node[data-status="in-progress"] .hex {
+    fill: var(--status);
+  }
+
+  .node[data-status="postponed"] .hex {
+    stroke-dasharray: 3 3;
+  }
+
+  .node:hover .hex {
+    transform: scale(1.35);
+  }
+
+  .node.on .hex {
+    stroke: var(--text);
+    stroke-width: 2.5;
+    transform: scale(1.5);
+  }
+
+  .halo {
+    fill: var(--status);
+    opacity: 0.2;
+    transform: scale(1.7);
+    animation: pulse 2.4s ease-in-out infinite;
+  }
+
+  @keyframes pulse {
+    50% {
+      opacity: 0.4;
+    }
+  }
+
+  text {
+    fill: var(--text);
+    font: 500 12px var(--font-mono);
+    text-anchor: middle;
+  }
+
+  .node[data-status="done"] text,
+  .node[data-status="in-progress"] text {
+    fill: var(--bg);
+  }
+
+  /* ---- Core ---- */
+  .core {
+    fill: var(--bg);
+    stroke: var(--signal);
+    stroke-width: 2;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+  }
+
+  .count {
+    font: 600 40px var(--font-ui);
+    letter-spacing: -0.03em;
+  }
+
+  .of {
+    fill: var(--text-muted);
+    font: 400 14px var(--font-ui);
+  }
+
+  /* ---- Controls ---- */
+  .caption {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    align-items: center;
+    gap: var(--space-3);
+    width: 100%;
+    min-height: 56px;
+    text-align: center;
+  }
+
+  .caption p {
+    font-weight: 500;
+    line-height: 1.35;
+    text-wrap: balance;
+  }
+
+  .open {
+    text-underline-offset: 4px;
+  }
+
+  button {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-button);
+    background: var(--surface-1);
+    color: var(--text);
+    cursor: pointer;
+  }
+
+  button:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+
+  nav {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0 var(--space-4);
+  }
+
+  nav a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--text-muted);
+    font-size: var(--text-14);
+    font-weight: 500;
+    text-decoration: none;
+    transition: color var(--fast) var(--ease);
+  }
+
+  nav a:hover,
+  nav .on {
+    color: var(--text);
+  }
+
+  /* The dial is small on phones, so its stops are drawn larger. */
+  @media (max-width: 639.98px) {
+    .node .hex {
+      transform: scale(1.3);
+    }
+
+    .node.on .hex {
+      transform: scale(1.65);
+    }
+
+    .node text {
+      font-size: 17px;
+      translate: 0 2px;
+    }
+
+    .of {
+      font-size: 20px;
+    }
+  }
+
+  @media (min-width: 1000px) {
+    .caption {
+      display: none;
+    }
+
+    nav a {
+      min-height: 32px;
+    }
+
+    nav .on {
+      text-decoration: underline;
+      text-underline-offset: 6px;
+    }
+  }
+</style>

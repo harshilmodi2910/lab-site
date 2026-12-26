@@ -1,6 +1,5 @@
-// Groups the roadmap into phases and works out where each stop sits on the route map.
+// Groups the roadmap into phases and works out where each stop sits on the orbit dial.
 import type { Project } from "./project-schema";
-import { wrap } from "./skill-tree";
 
 // Each phase runs up to and including its `until` project. The last one takes the rest.
 const PHASES: { title: string; blurb: string; until?: string }[] = [
@@ -58,41 +57,14 @@ export function getPhases(projects: Project[]): Phase[] {
   }).filter((phase) => phase.stops.length > 0);
 }
 
-export const MAP = { width: 1200, side: 84, top: 78, row: 156, perRow: 9 };
+// The orbit dial: one ring per phase, with its stops spread evenly around it.
+const ORBIT = { inner: 98, outer: 276 };
 
-/** The route winds down the map: left to right, then right to left, keeping each phase on one row. */
-export function buildRoute(phases: Phase[]) {
-  const rows: Phase[][] = [];
-  for (const phase of phases) {
-    const row = rows.at(-1);
-    const used = row?.reduce((sum, other) => sum + other.stops.length, 0) ?? 0;
-    if (row && used + phase.stops.length <= MAP.perRow) row.push(phase);
-    else rows.push([phase]);
-  }
-
-  const nodes = [];
-  const labels = [];
-  let path = "";
-  for (const [r, row] of rows.entries()) {
-    const y = MAP.top + r * MAP.row;
-    const back = r % 2 === 1;
-    const count = row.reduce((sum, phase) => sum + phase.stops.length, 0);
-    const pitch = count > 1 ? (MAP.width - 2 * MAP.side) / (count - 1) : 0;
-    const at = (i: number) => (back ? MAP.width - MAP.side - i * pitch : MAP.side + i * pitch);
-    const [first, last] = [at(0), at(count - 1)];
-    // Between rows, the line loops around, just inside the edge of the map.
-    const edge = back ? MAP.width + 8 : -8;
-    path += r === 0 ? `M${first} ${y}` : `C${edge} ${y - MAP.row} ${edge} ${y} ${first} ${y}`;
-    path += `H${last}`;
-
-    let i = 0;
-    for (const { id, title, stops } of row) {
-      labels.push({ id, title, x: at(i) + (back ? 26 : -26), y: y - 42, anchor: back ? "end" : "start" });
-      for (const stop of stops) {
-        const name = stop.project.title.replace(/ \(.*\)$/, ""); // no room for a note in brackets
-        nodes.push({ ...stop, x: at(i++), y, lines: wrap(name, 16, 3) });
-      }
-    }
-  }
-  return { nodes, labels, path, height: MAP.top + (rows.length - 1) * MAP.row + 90 };
+export function buildOrbits(phases: Phase[]) {
+  const gap = phases.length > 1 ? (ORBIT.outer - ORBIT.inner) / (phases.length - 1) : 0;
+  return phases.map((phase, i) => ({
+    ...phase,
+    radius: ORBIT.inner + i * gap,
+    stops: phase.stops.map((stop, j) => ({ ...stop, angle: (j * 360) / phase.stops.length })),
+  }));
 }

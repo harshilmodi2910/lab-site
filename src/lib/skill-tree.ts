@@ -61,16 +61,16 @@ function connect(from: TreeNode, to: TreeNode): string {
   return `M${x1} ${y1}C${middle} ${y1} ${middle} ${y2} ${x2} ${y2}`;
 }
 
-/** Splits a title over a few lines, because SVG text doesn't wrap by itself. */
-export function wrap(title: string, limit = 20, most = 2): string[] {
+/** Splits a title over two lines, because SVG text doesn't wrap by itself. */
+function wrap(title: string, limit = 20): string[] {
   const lines = [""];
   for (const word of title.split(" ")) {
     const line = `${lines.at(-1)} ${word}`.trim();
     if (line.length <= limit || !lines.at(-1)) lines[lines.length - 1] = line;
     else lines.push(word);
   }
-  if (lines.length <= most) return lines;
-  return [...lines.slice(0, most - 1), `${lines[most - 1].slice(0, limit - 1)}…`];
+  if (lines.length <= 2) return lines;
+  return [lines[0], `${lines[1].slice(0, limit - 1)}…`];
 }
 
 function summarize(project: Project, projects: Project[]): string {

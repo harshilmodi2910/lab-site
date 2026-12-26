@@ -1,12 +1,11 @@
 ---
 import { Icon } from "astro-icon/components";
 import ImpactMeter from "../components/ImpactMeter.astro";
+import OrbitDial from "../components/OrbitDial.astro";
 import PageHeading from "../components/PageHeading.astro";
-import RouteMap from "../components/RouteMap.astro";
 import StatusChip from "../components/StatusChip.astro";
 import StepProgress from "../components/StepProgress.astro";
 import Base from "../layouts/Base.astro";
-import { TOOL_ICONS } from "../lib/icons";
 import { formatHours } from "../lib/labels";
 import { getMission, getProjects } from "../lib/projects";
 import { getPhases, hoursLeft } from "../lib/roadmap";
@@ -18,107 +17,101 @@ const capstones = projects.filter((project) => project.tier === "capstone").leng
 ---
 
 <Base title="Roadmap">
-  <PageHeading
-    title="Roadmap"
-    lede={`${projects.length} stops, ${capstones} of them capstones, with about ${hoursLeft(projects)} hours of work ahead. Postponed stops aren't counted in the hours.`}
-  />
+  <div class="page">
+    <div class="intro">
+      <PageHeading
+        title="Roadmap"
+        lede={`${projects.length} stops, ${capstones} of them capstones, with about ${hoursLeft(projects)} hours of work ahead. Postponed stops aren't counted in the hours.`}
+      />
+    </div>
 
-  <RouteMap phases={phases} mission={mission} />
+    <div class="side">
+      <OrbitDial phases={phases} mission={mission} />
+    </div>
 
-  <div class="phases">
-    {
-      phases.map((phase) => (
-        <section id={phase.id} aria-labelledby={`${phase.id}-title`}>
-          <header>
-            <h2 id={`${phase.id}-title`}>{phase.title}</h2>
-            <p class="muted">{phase.blurb}</p>
-            <dl>
-              <div>
-                <dt>Done</dt>
-                <dd>
-                  {phase.stops.filter(({ project }) => project.status === "done").length} of {phase.stops.length}
-                </dd>
-              </div>
-              <div>
-                <dt>Hours left</dt>
-                <dd>{phase.hoursLeft}</dd>
-              </div>
-            </dl>
-          </header>
+    <div class="main">
+      <div class="phases" data-stops>
+        {
+          phases.map((phase) => (
+            <section id={phase.id} aria-labelledby={`${phase.id}-title`}>
+              <header>
+                <h2 id={`${phase.id}-title`}>{phase.title}</h2>
+                <p class="muted">{phase.blurb}</p>
+                <p class="tally">
+                  {phase.stops.filter(({ project }) => project.status === "done").length} of {phase.stops.length} done, {phase.hoursLeft} hours left
+                </p>
+              </header>
 
-          <ol>
-            {phase.stops.map(({ project, number }) => {
-              const current = project === mission;
-              const capstone = project.tier === "capstone";
-              return (
-                <li
-                  class:list={{ current, capstone }}
-                  data-status={project.status}
-                  aria-current={current ? "step" : undefined}
-                  data-reveal
-                >
-                  {/* The hexagon from the logo marks each stop. */}
-                  <svg class="marker" viewBox="0 0 32 32" aria-hidden="true">
-                    <path d="M16 3 27.26 9.5v13L16 29 4.74 22.5v-13Z" />
-                    <text x="16" y="20" text-anchor="middle">{number}</text>
-                  </svg>
-                  <article>
-                    <span class="tile">
-                      <Icon name={`lucide:${TOOL_ICONS[project.tools[0].icon]}`} size={capstone || current ? 26 : 20} aria-hidden="true" />
-                    </span>
-                    <div class="what">
-                      <h3>
-                        <a href={`/projects/${project.slug}/`}>{project.title}</a>
-                      </h3>
-                      <p class="facts">
-                        <span class="mono">{project.id}</span>
-                        {capstone && <span>Capstone</span>}
-                        <span>{formatHours(project.hoursEstimate)}</span>
-                        {project.buildsOn && <span>after {project.buildsOn.join(", ")}</span>}
-                      </p>
-                    </div>
-                    <div class="state">
-                      <StatusChip project={project} />
-                      <ImpactMeter level={project.jobImpact} />
-                    </div>
-                    {(capstone || current) && <p class="why">{project.whyItMatters}</p>}
-                    {current && (
-                      <div class="here">
-                        <StepProgress project={project} />
-                        <span class="go">
-                          {project.status === "in-progress" ? "Keep building" : "Start here"}
-                          <Icon name="lucide:arrow-right" size={16} aria-hidden="true" />
-                        </span>
-                      </div>
-                    )}
-                  </article>
-                </li>
-              );
-            })}
-          </ol>
-        </section>
-      ))
-    }
+              <ol>
+                {phase.stops.map(({ project, number }) => {
+                  const current = project === mission;
+                  const capstone = project.tier === "capstone";
+                  return (
+                    <li
+                      id={project.id.toLowerCase()}
+                      class:list={{ current, capstone }}
+                      data-stop={number}
+                      data-status={project.status}
+                      aria-current={current ? "step" : undefined}
+                    >
+                      <article>
+                        <div class="top">
+                          <p class="facts">
+                            <span class="number">{number}</span>
+                            <span class="mono">{project.id}</span>
+                            {capstone && <span>Capstone</span>}
+                          </p>
+                          <StatusChip project={project} />
+                        </div>
+                        <h3>
+                          <a href={`/projects/${project.slug}/`}>{project.title}</a>
+                        </h3>
+                        <p class="why">{project.whyItMatters}</p>
+                        {current && <StepProgress project={project} />}
+                        <div class="facts">
+                          <span>{formatHours(project.hoursEstimate)}</span>
+                          <ImpactMeter level={project.jobImpact} />
+                          {project.buildsOn && <span>after {project.buildsOn.join(", ")}</span>}
+                          {current && (
+                            <span class="go">
+                              {project.status === "in-progress" ? "Keep building" : "Start here"}
+                              <Icon name="lucide:arrow-right" size={16} aria-hidden="true" />
+                            </span>
+                          )}
+                        </div>
+                      </article>
+                    </li>
+                  );
+                })}
+              </ol>
+            </section>
+          ))
+        }
+      </div>
+    </div>
   </div>
 </Base>
 
 <style>
+  .page {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .main {
+    margin-top: var(--space-6);
+  }
+
   .phases {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-8);
-  }
-
-  section {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-5);
+    gap: var(--space-7);
   }
 
   header {
     display: grid;
-    gap: var(--space-3);
-    align-content: start;
+    gap: var(--space-2);
+    margin-bottom: var(--space-5);
   }
 
   h2 {
@@ -126,20 +119,7 @@ const capstones = projects.filter((project) => project.tier === "capstone").leng
     letter-spacing: -0.02em;
   }
 
-  dl {
-    display: flex;
-    gap: var(--space-6);
-    margin-top: var(--space-2);
-  }
-
-  dt {
-    color: var(--text-muted);
-    font-size: var(--text-14);
-  }
-
-  dd {
-    margin: 0;
-    font-size: var(--text-20);
+  .tally {
     font-weight: 500;
   }
 
@@ -150,76 +130,36 @@ const capstones = projects.filter((project) => project.tier === "capstone").leng
     list-style: none;
   }
 
-  li {
-    --marker: 40px;
-    position: relative;
-    display: grid;
-    grid-template-columns: var(--marker) minmax(0, 1fr);
-    gap: var(--space-3);
-  }
-
-  /* The route between one stop and the next. */
-  li:not(:last-child)::before {
-    content: "";
-    position: absolute;
-    top: 40px;
-    bottom: calc(-40px - var(--space-3));
-    left: calc(var(--marker) / 2 - 1px);
-    width: 2px;
-    background: #33445a;
-  }
-
-  .marker {
-    position: relative;
-    width: var(--marker);
-    margin-top: 20px;
-  }
-
-  .marker path {
-    fill: var(--bg);
-    stroke: var(--status);
-    stroke-width: 1.5;
-    stroke-linejoin: round;
-  }
-
-  .marker text {
-    fill: var(--text);
-    font: 500 11.5px var(--font-mono);
-  }
-
-  [data-status="done"] .marker path,
-  [data-status="in-progress"] .marker path {
-    fill: var(--status);
-  }
-
-  [data-status="done"] .marker text,
-  [data-status="in-progress"] .marker text {
-    fill: var(--bg);
-  }
-
-  [data-status="postponed"] .marker path {
-    stroke-dasharray: 3 3;
-  }
-
   article {
     position: relative;
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    align-items: center;
-    gap: var(--space-3) var(--space-4);
-    min-height: 80px;
-    padding: var(--space-4);
+    gap: var(--space-3);
+    padding: var(--space-4) var(--space-5);
     border: 1px solid var(--border);
     border-radius: var(--radius-card);
     background: var(--surface-1);
     transition:
-      transform var(--fast) var(--ease),
-      border-color var(--fast) var(--ease);
+      transform 400ms var(--ease),
+      border-color 400ms var(--ease);
+  }
+
+  /* A soft glow in the status color, faded in when the dial locks onto this stop. */
+  article::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: linear-gradient(100deg, color-mix(in srgb, var(--status) 20%, transparent), transparent 65%);
+    opacity: 0;
+    transition: opacity 400ms var(--ease);
+  }
+
+  article > :global(*) {
+    position: relative;
   }
 
   article:hover {
     border-color: var(--status);
-    transform: translateY(-2px);
   }
 
   article:has(a:focus-visible) {
@@ -227,18 +167,34 @@ const capstones = projects.filter((project) => project.tier === "capstone").leng
     outline-offset: 3px;
   }
 
-  .tile {
-    display: grid;
-    place-items: center;
-    width: 44px;
-    height: 44px;
-    border-radius: var(--radius-button);
-    background: var(--surface-2);
-    color: var(--text-muted);
+  .top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
   }
 
-  h3 {
-    font-size: 1.125rem;
+  .facts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-4);
+    color: var(--text-muted);
+    font-size: var(--text-14);
+  }
+
+  .number {
+    min-width: 1.4em;
+    color: var(--status);
+    font-size: var(--text-20);
+    font-weight: 600;
+    line-height: 1;
+  }
+
+  /* The heading and its link must not be positioned, so the link can cover the card. */
+  article > h3 {
+    position: static;
+    font-size: var(--text-20);
     letter-spacing: -0.01em;
   }
 
@@ -247,88 +203,46 @@ const capstones = projects.filter((project) => project.tier === "capstone").leng
     text-decoration: none;
   }
 
-  /* The whole card is the link. */
   h3 a::after {
     content: "";
     position: absolute;
     inset: 0;
-  }
-
-  .facts {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0 var(--space-4);
-    margin-top: var(--space-1);
-    color: var(--text-muted);
-    font-size: var(--text-14);
-  }
-
-  .state {
-    display: flex;
-    grid-column: 1 / -1;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-4);
-    color: var(--text-muted);
-    font-size: var(--text-14);
-  }
-
-  .why,
-  .here {
-    grid-column: 1 / -1;
+    z-index: 1;
   }
 
   .why {
-    max-width: 65ch;
     color: var(--text-muted);
-  }
-
-  /* Capstones and the current mission are the landmarks. */
-  .capstone article,
-  .current article {
-    padding: var(--space-5);
-    border-color: color-mix(in srgb, var(--status) 45%, var(--border));
-    background: linear-gradient(110deg, color-mix(in srgb, var(--status) 11%, transparent), transparent 60%) var(--surface-1);
   }
 
   .capstone h3,
   .current h3 {
-    font-size: 1.5rem;
+    font-size: var(--text-28);
   }
 
-  .capstone .tile,
-  .current .tile {
-    width: 56px;
-    height: 56px;
-    background: color-mix(in srgb, var(--status) 16%, var(--surface-1));
-    color: var(--status);
+  .capstone article {
+    border-color: color-mix(in srgb, var(--status) 45%, var(--border));
   }
 
   .current article {
     border-color: var(--status);
   }
 
-  .here {
-    display: grid;
-    gap: var(--space-4);
-  }
-
   .go {
     display: inline-flex;
     align-items: center;
     gap: var(--space-2);
+    margin-left: auto;
     color: var(--status);
     font-weight: 500;
   }
 
   /* Phones: keep the list short. The project page has the reason. */
   @media (max-width: 639.98px) {
-    .capstone:not(.current) .why {
+    li:not(.current) .why {
       display: none;
     }
 
-    .capstone article,
-    .current article {
+    article {
       padding: var(--space-4);
     }
 
@@ -336,52 +250,38 @@ const capstones = projects.filter((project) => project.tier === "capstone").leng
     .current h3 {
       font-size: var(--text-20);
     }
-
-    .capstone .tile,
-    .current .tile {
-      width: 44px;
-      height: 44px;
-    }
-  }
-
-  @media (min-width: 640px) {
-    li {
-      --marker: 48px;
-      gap: var(--space-4);
-    }
-
-    .marker {
-      margin-top: 16px;
-    }
-
-    article {
-      grid-template-columns: auto minmax(0, 1fr) auto;
-    }
-
-    .state {
-      display: grid;
-      grid-column: auto;
-      justify-items: end;
-      gap: 0;
-    }
-
-    .here {
-      grid-template-columns: minmax(0, 1fr) auto;
-      align-items: center;
-      gap: var(--space-6);
-    }
   }
 
   @media (min-width: 1000px) {
-    section {
-      grid-template-columns: 280px minmax(0, 1fr);
-      gap: var(--space-7);
+    .page {
+      grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+      grid-template-rows: auto 1fr;
+      column-gap: var(--space-7);
     }
 
-    header {
+    .intro {
+      grid-column: 2;
+    }
+
+    .main {
+      grid-column: 2;
+      margin-top: 0;
+    }
+
+    .side {
+      grid-area: 1 / 1 / span 2;
       position: sticky;
       top: calc(var(--header-height) + var(--space-5));
       align-self: start;
+    }
+
+    .on article {
+      border-color: var(--status);
+      transform: translateX(-10px);
+    }
+
+    .on article::before {
+      opacity: 1;
     }
   }
 </style>
