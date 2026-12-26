@@ -20,11 +20,17 @@ const total = phases.reduce((sum, phase) => sum + phase.stops.length, 0);
         <li><a href={`#${id}`} data-first={stops[0].number} class:list={{ on: i === 0 }}>{title}</a></li>
       ))}
     </ul>
-    <button type="button" class="tour" aria-pressed="false">
+    <div class="controls">
+    <button type="button" class="tour" aria-pressed="false" aria-label="Play the tour">
       <span class="play"><Icon name="lucide:play" size={16} aria-hidden="true" /></span>
       <span class="pause"><Icon name="lucide:pause" size={16} aria-hidden="true" /></span>
-      Play the tour
+      <span class="word">Play the tour</span>
     </button>
+    <button type="button" class="sound" aria-pressed="false" aria-label="Sound" title="Rain and thunder">
+      <span class="play"><Icon name="lucide:volume-x" size={18} aria-hidden="true" /></span>
+      <span class="pause"><Icon name="lucide:volume-2" size={18} aria-hidden="true" /></span>
+    </button>
+    </div>
     <p class="tip">Drag to look around. Arrow keys change stop.</p>
   </nav>
 </route-city>
@@ -32,6 +38,7 @@ const total = phases.reduce((sum, phase) => sum + phase.stops.length, 0);
 <script>
   import type { CityStop, createCity } from "../lib/city";
   import type { SceneName } from "../lib/city-landmarks";
+  import { createRain } from "../lib/city-sound";
   import { PROGRESS_EVENT, type Step, isStepDone } from "../lib/progress";
 
   const TOUR_STOP = 4200; // milliseconds at each stop
@@ -54,6 +61,7 @@ const total = phases.reduce((sum, phase) => sum + phase.stops.length, 0);
     private sizes?: ResizeObserver;
     private frame = 0;
     private tour = 0;
+    private rain?: ReturnType<typeof createRain>;
     private selected = 1;
 
     connectedCallback() {
@@ -76,10 +84,18 @@ const total = phases.reduce((sum, phase) => sum + phase.stops.length, 0);
       }, { signal });
 
       this.querySelector(".tour")!.addEventListener("click", () => (this.tour ? this.stopTour() : this.startTour()), { signal });
+      // Sound starts off, and only ever starts from this button.
+      const sound = this.querySelector(".sound")!;
+      sound.addEventListener("click", () => {
+        const on = sound.getAttribute("aria-pressed") === "false";
+        sound.setAttribute("aria-pressed", String(on));
+        this.rain ??= createRain();
+        this.rain.setOn(on);
+      }, { signal });
       // Any scrolling, tapping or typing of your own takes over from the tour.
       for (const type of ["wheel", "touchstart", "pointerdown", "keydown"] as const) {
         addEventListener(type, (event) => {
-          if (!(event.target as Element).closest?.(".tour")) this.stopTour();
+          if (!(event.target as Element).closest?.(".controls")) this.stopTour();
         }, { signal, passive: true });
       }
       addEventListener("keydown", (event) => {
@@ -101,6 +117,9 @@ const total = phases.reduce((sum, phase) => sum + phase.stops.length, 0);
       cancelAnimationFrame(this.frame);
       this.city?.destroy();
       this.city = undefined;
+      this.rain?.destroy();
+      this.rain = undefined;
+      this.querySelector(".sound")?.setAttribute("aria-pressed", "false");
     }
 
     // The 3D code is large, so it loads after the page is up.
@@ -131,6 +150,7 @@ const total = phases.reduce((sum, phase) => sum + phase.stops.length, 0);
           quality: wide.matches ? 2 : 1,
           still: still.matches,
           onPick: (number) => this.go(number),
+          onThunder: () => this.rain?.thunder(),
         });
       } catch (error) {
         // No WebGL: the list still has everything, so the page falls back to that.
@@ -333,9 +353,16 @@ const total = phases.reduce((sum, phase) => sum + phase.stops.length, 0);
     text-decoration: none;
   }
 
-  .tour {
+  .controls {
+    display: flex;
+    gap: var(--space-2);
+  }
+
+  .tour,
+  .sound {
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     gap: var(--space-2);
     min-height: 44px;
     padding: 0 var(--space-4);
@@ -348,12 +375,24 @@ const total = phases.reduce((sum, phase) => sum + phase.stops.length, 0);
     pointer-events: auto;
   }
 
-  .tour:hover {
+  .sound {
+    flex: none;
+    width: 44px;
+    padding: 0;
+  }
+
+  .sound[aria-pressed="false"] {
+    border-color: var(--border);
+    color: var(--text-muted);
+  }
+
+  .tour:hover,
+  .sound:hover {
     background: #5ef2c21f;
   }
 
-  .tour[aria-pressed="false"] .pause,
-  .tour[aria-pressed="true"] .play {
+  [aria-pressed="false"] > .pause,
+  [aria-pressed="true"] > .play {
     display: none;
   }
 
@@ -361,13 +400,22 @@ const total = phases.reduce((sum, phase) => sum + phase.stops.length, 0);
     display: none;
   }
 
-  /* Phones: the button sits across from the stop's name. */
+  /* Phones: the buttons sit across from the stop's name. */
   @media (max-width: 999.98px) {
     nav {
       right: var(--gutter);
     }
 
     .tour {
+      width: 44px;
+      padding: 0;
+    }
+
+    .word {
+      display: none;
+    }
+
+    .controls {
       position: absolute;
       right: 0;
       bottom: 0;
@@ -430,10 +478,12 @@ const total = phases.reduce((sum, phase) => sum + phase.stops.length, 0);
       color: var(--text);
     }
 
-    .tour {
-      justify-content: center;
-      width: 100%;
+    .controls {
       margin-top: var(--space-3);
+    }
+
+    .tour {
+      flex: 1;
     }
 
     .tip {

@@ -270,7 +270,7 @@ export function makeDrone(text: string, light: string, surface: string): { group
       blending: AdditiveBlending,
       uniforms: { color: { value: new Color(text) } },
       vertexShader: `varying float near; void main() { near = uv.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-      fragmentShader: `uniform vec3 color; varying float near; void main() { gl_FragColor = vec4(color, near * near * 0.13); }`,
+      fragmentShader: `uniform vec3 color; varying float near; void main() { float close = clamp(near, 0.0, 1.0); gl_FragColor = vec4(color, close * close * 0.13); }`,
     }),
   );
   beam.position.z = 0.4;

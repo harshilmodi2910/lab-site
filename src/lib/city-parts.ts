@@ -24,12 +24,14 @@ import {
   Sprite,
   SpriteMaterial,
   type Texture,
-  type Vector3,
+  Vector3,
 } from "three";
 import { Reflector } from "three/addons/objects/Reflector.js";
+import { makeRoofKit } from "./city-street";
 import { LOGO_STROKES } from "./logo";
 
 export const HAZE = "#0a131d"; // what distant buildings fade into
+export const DETAIL = 1; // layer for small things that are left out of the reflections, to keep it fast
 
 /** Random numbers that come out the same on every visit. */
 export function makeRandom(seed: number): () => number {
@@ -59,7 +61,7 @@ export const makeGlow = (): Texture =>
 
 /** Lit windows, four to each face of a six-sided tower. */
 export function makeWindows(floors: number, colors: string[], lit: number, random: () => number): Texture {
-  const cell = 10;
+  const cell = 16;
   const texture = draw(24 * cell, floors * cell, (context) => {
     context.fillStyle = "#000";
     context.fillRect(0, 0, 24 * cell, floors * cell);
@@ -69,7 +71,16 @@ export function makeWindows(floors: number, colors: string[], lit: number, rando
         const on = random() < busy;
         context.globalAlpha = on ? 0.45 + random() * 0.55 : 0.07;
         context.fillStyle = colors[Math.floor(random() * colors.length)];
-        context.fillRect(column * cell + 2, floor * cell + 3, cell - 4, cell - 5);
+        const x = column * cell + 3;
+        const y = floor * cell + 4;
+        context.fillRect(x, y, 10, 9);
+        if (!on) continue;
+        // Blinds at different heights, a ceiling light, and now and then someone at the window.
+        context.globalAlpha = 0.62;
+        context.fillStyle = "#000";
+        context.fillRect(x, y, 10, Math.floor(random() ** 2 * 7));
+        context.fillRect(x, y + 7, 10, 2);
+        if (random() < 0.14) context.fillRect(x + 2 + Math.floor(random() * 5), y + 3, 2, 6);
       }
     }
   });
@@ -153,7 +164,7 @@ export function makeSky(signal: string, text: string): { sky: Group; mood: Color
 }
 
 /** The rest of the city, on both sides of the road. */
-export function makeSuburbs(end: number, road: Vector3[], surface: string, lights: string[], clear: Vector3[]): Group {
+export function makeSuburbs(end: number, road: Vector3[], surface: string, lights: string[], clear: Vector3[]): { suburbs: Group; peaks: Vector3[] } {
   const sizes = [0.5, 1.4, 2.8, 4.8, 7.5, 11];
   const spots: { x: number; z: number; turn: number }[][] = sizes.map(() => []);
   const random = makeRandom(7);
@@ -173,6 +184,9 @@ export function makeSuburbs(end: number, road: Vector3[], surface: string, light
   }
 
   const suburbs = new Group();
+  const peaks: Vector3[] = []; // the tallest roofs, which get warning lights
+  const kit = makeRoofKit();
+  const metal = new MeshStandardMaterial({ color: "#2a3543", roughness: 0.6, metalness: 0.4 });
   const holder = new Object3D();
   sizes.forEach((height, i) => {
     const windows = makeWindows(Math.max(1, Math.round(height / 0.42)), lights, 0.2, random);
@@ -196,8 +210,20 @@ export function makeSuburbs(end: number, road: Vector3[], surface: string, light
     });
     mesh.frustumCulled = false;
     suburbs.add(mesh);
+    if (i < 2) return;
+    const roofs = new InstancedMesh(kit, metal, spots[i].length);
+    spots[i].forEach(({ x, z, turn }, at) => {
+      holder.position.set(x, height, z);
+      holder.rotation.y = turn + 0.5;
+      holder.updateMatrix();
+      roofs.setMatrixAt(at, holder.matrix);
+      if (i >= 4 && at % 3 === 0) peaks.push(new Vector3(x, height + 0.5, z));
+    });
+    roofs.frustumCulled = false;
+    roofs.layers.set(DETAIL);
+    suburbs.add(roofs);
   });
-  return suburbs;
+  return { suburbs, peaks };
 }
 
 const GROUND_VERTEX = `
@@ -208,7 +234,7 @@ const GROUND_VERTEX = `
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }`;
 const GROUND_FRAGMENT = `
-  uniform vec3 color; uniform vec3 haze; uniform sampler2D tDiffuse; uniform float shine;
+  uniform vec3 color; uniform vec3 haze; uniform sampler2D tDiffuse; uniform float shine; uniform float time;
   varying vec4 mirrored; varying vec3 place;
   // Distance to the nearest edge of a hexagon tile.
   float tile(vec2 p) {
@@ -218,13 +244,25 @@ const GROUND_FRAGMENT = `
     vec2 g = abs(dot(a, a) < dot(b, b) ? a : b);
     return 0.5 - max(dot(g, vec2(0.5, 0.8660254)), g.x);
   }
+  float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+  // Rings that spread where raindrops land.
+  float ripple(vec2 p, float seed) {
+    vec2 cell = floor(p);
+    float chance = hash(cell + seed);
+    float age = fract(time * 0.8 + chance);
+    vec2 middle = vec2(0.5) + (vec2(hash(cell + floor(time * 0.8 + chance) + seed), hash(cell - floor(time * 0.8 + chance) - seed)) - 0.5) * 0.4;
+    float gap = distance(fract(p), middle) - age * 0.3;
+    return smoothstep(0.045, 0.0, abs(gap)) * (1.0 - age) * step(0.001, time);
+  }
   void main() {
     float away = distance(place, cameraPosition);
     float edge = 1.0 - smoothstep(0.0, 0.018 + away * 0.0009, tile(place.xz / 2.6));
     vec3 result = vec3(0.004, 0.007, 0.011) + color * edge * 0.06;
     if (shine > 0.0) {
       // Smeared up and down, like lights on a wet street.
-      vec2 at = mirrored.xy / mirrored.w;
+      float drops = (ripple(place.xz * 1.5, 1.0) + ripple(place.xz * 2.1 + 0.4, 7.0)) * smoothstep(42.0, 14.0, away);
+      vec2 at = mirrored.xy / mirrored.w + drops * 0.012;
+      result += vec3(0.05, 0.07, 0.1) * drops * 0.35;
       vec3 wet = vec3(0.0);
       for (int i = -3; i <= 3; i++) wet += texture2D(tDiffuse, at + vec2(sin(place.z * 3.0 + place.x) * 0.0012, float(i) * 0.0045)).rgb;
       result += min(wet / 7.0, vec3(1.0)) * shine * (1.0 - edge * 0.5);
@@ -242,6 +280,7 @@ export function makeGround(end: number, color: string, shiny: boolean): Mesh & {
       color: { value: new Color(color) },
       haze: { value: new Color(HAZE) },
       shine: { value: shiny ? 0.42 : 0 },
+      time: { value: 0 },
       tDiffuse: { value: null },
       textureMatrix: { value: null },
     },
@@ -294,14 +333,14 @@ export function makeBeacon(color: string, strength = 0.42, spread = 0.5): Mesh {
       uniforms: { color: { value: new Color(color) } },
       vertexShader: `varying float up; varying vec3 side; varying vec3 eye; void main() { up = uv.y; side = normalize(normalMatrix * normal); vec4 at = modelViewMatrix * vec4(position, 1.0); eye = normalize(-at.xyz); gl_Position = projectionMatrix * at; }`,
       fragmentShader: `uniform vec3 color; varying float up; varying vec3 side; varying vec3 eye;
-        void main() { gl_FragColor = vec4(color, pow(max(1.0 - up, 0.0), 1.6) * pow(max(dot(side, eye), 0.0), 1.5) * ${strength.toFixed(2)});
+        void main() { gl_FragColor = vec4(color, pow(clamp(1.0 - up, 0.0, 1.0), 1.6) * pow(clamp(dot(side, eye), 0.0, 1.0), 1.5) * ${strength.toFixed(2)});
         #include <colorspace_fragment>
         }`,
     }),
   );
 }
 
-/** Small lights that stream past: cars on the road and aircraft above it. */
+/** Small lights that stream past above the city. */
 export function makeTraffic(count: number, colors: string[], length: number): InstancedMesh {
   const mesh = new InstancedMesh(
     new CylinderGeometry(0.035, 0.035, length, 5).rotateX(Math.PI / 2),

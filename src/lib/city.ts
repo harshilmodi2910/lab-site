@@ -26,6 +26,7 @@ import {
   Raycaster,
   Scene,
   Sprite,
+  type ShaderMaterial,
   SpriteMaterial,
   type Texture,
   TorusGeometry,
@@ -41,6 +42,20 @@ import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { type SceneName, makeDrone, makeLandmark, makeRain, makeStepRing } from "./city-landmarks";
 import {
+  LANE,
+  makeAntenna,
+  makeCars,
+  makeClouds,
+  makeMoon,
+  makeRoad,
+  makeRoofKit,
+  makeStreetside,
+  makeSurroundings,
+  makeWarning,
+  makeWarnings,
+} from "./city-street";
+import {
+  DETAIL,
   HAZE,
   crisp,
   makeBeacon,
@@ -78,6 +93,7 @@ interface Options {
   still: boolean; // the viewer asked for less motion
   quality: 1 | 2; // 2 adds reflections
   onPick: (number: number) => void;
+  onThunder: () => void; // lightning has just flashed
 }
 
 const STEP = 10; // distance between stops
@@ -91,7 +107,7 @@ const easeOut = (value: number) => 1 - (1 - clamp(value)) ** 3;
 const smooth = (value: number) => clamp(value) ** 2 * (3 - 2 * clamp(value));
 const heightOf = (hours: number) => 1.6 + hours * 0.32;
 
-export function createCity(stage: HTMLElement, { stops, colors, still, quality, onPick }: Options) {
+export function createCity(stage: HTMLElement, { stops, colors, still, quality, onPick, onThunder }: Options) {
   const renderer = new WebGLRenderer({ antialias: false, powerPreference: "high-performance" });
   const canvas = renderer.domElement;
   const labels = document.createElement("div");
@@ -101,11 +117,21 @@ export function createCity(stage: HTMLElement, { stops, colors, still, quality, 
   const scene = new Scene();
   scene.fog = new Fog(HAZE, 30, 105);
   const camera = new PerspectiveCamera(42, 1, 0.1, 300);
-  scene.add(new HemisphereLight("#8fb8ff", "#04070b", 0.9));
+  camera.layers.enable(DETAIL);
+  const ambient = new HemisphereLight("#8fb8ff", "#04070b", 0.8);
+  scene.add(ambient);
+  const surroundings = makeSurroundings(renderer);
+  scene.environment = surroundings.texture;
+  scene.environmentIntensity = 0.55;
   const sun = new DirectionalLight("#bcd6ff", 1.5);
   sun.position.set(-12, 18, 8);
   scene.add(sun);
   const { sky, mood } = makeSky(colors.signal, colors.text);
+  const glowTexture = makeGlow();
+  const clouds = makeClouds(mood);
+  const moon = makeMoon(glowTexture);
+  moon.position.set(48, 24, -195);
+  sky.add(moon, clouds);
   scene.add(sky);
 
   // ---- The road ----
@@ -122,12 +148,21 @@ export function createCity(stage: HTMLElement, { stops, colors, still, quality, 
   curve.getTangentAt = (u, target) => curve.getTangent(u, target);
   const along = (stop: number, out = new Vector3()) => curve.getPoint(clamp(stop / lastStop), out);
 
+  /** Like `along`, but the road carries on past the first and last stops, straightening out. */
+  const beyond = (stop: number, out: Vector3) => {
+    along(stop, out);
+    const extra = stop < 0 ? stop * STEP : Math.max(0, stop - lastStop) * STEP;
+    if (extra) out.x += Math.sign(extra) * (1 - Math.exp(-Math.abs(extra) / 5)) * (stop < 0 ? 1.1 : -0.6);
+    out.z -= extra;
+    return out;
+  };
+  scene.add(makeRoad(beyond, -4, lastStop + 11), makeStreetside(beyond, stops.length, glowTexture));
+
   const roadGeometry = (radius: number) => new TubeGeometry(curve, TUBE.steps, radius, TUBE.sides);
   scene.add(new Mesh(roadGeometry(0.06), new MeshBasicMaterial({ color: colors.line })));
   const lit = new Mesh(roadGeometry(0.07), new MeshBasicMaterial({ color: new Color(colors.text).multiplyScalar(0.6) }));
   scene.add(lit);
 
-  const glowTexture = makeGlow();
   const glow = (color: string, size: number, opacity: number) => {
     const sprite = new Sprite(
       new SpriteMaterial({ map: glowTexture, color, opacity, blending: AdditiveBlending, depthWrite: false, transparent: true }),
@@ -145,6 +180,9 @@ export function createCity(stage: HTMLElement, { stops, colors, still, quality, 
   // ---- Towers ----
   const random = makeRandom(23);
   const targets: Object3D[] = [];
+  const roofKit = makeRoofKit();
+  const metal = new MeshStandardMaterial({ color: "#36445a", roughness: 0.5, metalness: 0.5 });
+  const warning = makeWarning();
   const towers = stops.map((stop, i) => {
     const height = heightOf(stop.hours);
     const radius = stop.capstone ? 2.1 : 1.45;
@@ -155,7 +193,7 @@ export function createCity(stage: HTMLElement, { stops, colors, still, quality, 
     const color = new Color(stop.color);
     const glass = new Color(colors.surface).lerp(color, 0.1);
     const windows = crisp(makeWindows(Math.round(height / FLOOR), [stop.color, stop.color, colors.text], stop.postponed ? 0.08 : 0.42, random));
-    const wall = new MeshStandardMaterial({ color: glass, roughness: 0.35, metalness: 0.5, emissive: "#fff", emissiveMap: windows, emissiveIntensity: 0.7 });
+    const wall = new MeshStandardMaterial({ color: glass, roughness: 0.18, metalness: 0.75, emissive: "#fff", emissiveMap: windows, emissiveIntensity: 0.7 });
     const deck = new MeshStandardMaterial({ color: glass, roughness: 0.6, metalness: 0.3, emissive: color, emissiveIntensity: 0.05 });
     const edge = new LineBasicMaterial({ color, transparent: true, opacity: stop.postponed ? 0.35 : 0.85 });
 
@@ -178,6 +216,19 @@ export function createCity(stage: HTMLElement, { stops, colors, still, quality, 
     const topRadius = radius * (1 - (steps.length - 2) * 0.21);
     const plinth = new CylinderGeometry(radius * 1.32, radius * 1.4, 0.22, 6).translate(0, 0.11, 0);
     group.add(new Mesh(plinth, deck), new LineSegments(new EdgesGeometry(plinth), edge));
+
+    // Equipment on the roof, and an antenna if it's tall enough to need a warning light.
+    const kit = new Mesh(roofKit, metal);
+    kit.position.y = height;
+    kit.scale.setScalar(topRadius * 0.85);
+    kit.rotation.y = i * 1.3;
+    kit.layers.set(DETAIL);
+    group.add(kit);
+    if (height > 5) {
+      const antenna = makeAntenna(1.5 + random() * 0.6, warning);
+      antenna.position.set(-side * topRadius * 0.62, height, -topRadius * 0.35);
+      group.add(antenna);
+    }
 
     // A neon ring around the roof. It's brighter once the project is under way.
     const active = stop.done || stop.mission;
@@ -275,19 +326,23 @@ export function createCity(stage: HTMLElement, { stops, colors, still, quality, 
   });
   const rain = makeRain(quality === 2 ? 900 : 350, colors.sky);
   rain.visible = !still;
+  rain.layers.set(DETAIL);
   scene.add(rain);
-  scene.add(makeSuburbs(end, road, colors.surface, [colors.sky, colors.text, colors.text], landmarks.map((landmark) => landmark.group.position)));
+  const { suburbs, peaks } = makeSuburbs(end, road, colors.surface, [colors.sky, colors.text, colors.text], landmarks.map((landmark) => landmark.group.position));
+  const warnings = makeWarnings(peaks, glowTexture);
+  scene.add(suburbs, warnings);
   const plain = makeGround(end, colors.sky, false);
   const mirror = quality === 2 ? makeGround(end, colors.sky, true) : undefined;
   plain.visible = !mirror;
   scene.add(plain);
   if (mirror) scene.add(mirror);
 
-  const cars = Array.from({ length: 64 }, (_, i) => ({ at: random() * 12, speed: 0.35 + random() * 0.4, lane: i % 2 ? 0.62 : -0.62 }));
-  const carMesh = makeTraffic(cars.length, [colors.text, colors.sky], 0.55);
+  // Each lane moves at one speed, so cars keep their distance. They drive on the right.
+  const cars = Array.from({ length: 36 }, (_, i) => ({ at: Math.floor(i / 2) * (14 / 18) + random() * 0.4, way: i % 2 ? 1 : -1 }));
+  const traffic = makeCars(cars.length, glowTexture);
   const planes = Array.from({ length: 34 }, () => ({ x: random() * 120, y: 7 + random() * 13, z: random() * 90, speed: 5 + random() * 9, way: random() < 0.5 ? -1 : 1 }));
   const planeMesh = makeTraffic(planes.length, [colors.text, colors.sky, colors.signal], 1.1);
-  scene.add(carMesh, planeMesh);
+  scene.add(traffic.group, planeMesh);
 
   // ---- Neon glow ----
   const composer = new EffectComposer(renderer, new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 4 }));
@@ -311,6 +366,8 @@ export function createCity(stage: HTMLElement, { stops, colors, still, quality, 
   let left = 0; // the open part of the picture, between the panel and the list
   let right = 1;
   let slow = 0;
+  let storm = 9; // when the next lightning comes
+  let flashedAt = -9;
   const tilt = new Vector2();
   const tiltTo = new Vector2();
   const turn = new Vector2(); // how far the viewer has dragged the camera around
@@ -367,8 +424,8 @@ export function createCity(stage: HTMLElement, { stops, colors, still, quality, 
 
     lit.geometry.setDrawRange(0, Math.floor(clamp(at / lastStop) * TUBE.steps) * TUBE.sides * 6);
     along(at, packet.position);
-    along(at + 0.08, ahead);
-    if (at < lastStop - 0.1) packet.lookAt(ahead);
+    beyond(at + 0.08, ahead);
+    packet.lookAt(ahead);
     packet.position.y = 1.7 + (still ? 0 : Math.sin(clock * 2.1) * 0.1);
     if (!still) {
       // Nose down when it speeds up.
@@ -384,7 +441,20 @@ export function createCity(stage: HTMLElement, { stops, colors, still, quality, 
       if (group.visible) update(still ? 0 : clock);
     }
     lights.forEach((light, i) => light.rotation.set(Math.sin(clock * 0.23 + i * 2) * 0.35, 0, Math.sin(clock * 0.31 + i) * 0.5));
-    rain.material.uniforms.time.value = clock;
+    rain.material.uniforms.time.value = clouds.material.uniforms.time.value = clock;
+    if (mirror) (mirror.material as ShaderMaterial).uniforms.time.value = still ? 0 : clock;
+    warning.opacity = warnings.material.opacity = still ? 0.8 : 0.12 + 0.88 * smooth(Math.sin(clock * 2.4) * 1.6);
+    // Lightning, far off inside the clouds: one soft glow at a time, never a strobe.
+    if (!still && clock > storm) {
+      storm = clock + 14 + Math.random() * 16;
+      flashedAt = clock;
+      clouds.material.uniforms.where.value.set(Math.random() * 1.6 - 1.1, 0.22, -1);
+      onThunder();
+    }
+    const age = clock - flashedAt;
+    const flash = age < 1.6 ? smooth(age / 0.18) * Math.exp(-age * 2.8) : 0;
+    clouds.material.uniforms.flash.value = flash;
+    ambient.intensity = 0.8 + flash * 0.5;
 
     // Gates fade once passed, before they swing close to the camera.
     for (const gate of gates) {
@@ -433,19 +503,16 @@ export function createCity(stage: HTMLElement, { stops, colors, still, quality, 
   function moveTraffic() {
     // Both kinds loop through a stretch of the city around the camera.
     cars.forEach((car, i) => {
-      const way = car.lane > 0 ? 1 : -1;
-      const place = at - 1.5 + ((((car.at + way * car.speed * clock - at) % 12) + 12) % 12);
-      along(place, mover.position);
-      along(place + 0.05, ahead);
-      mover.scale.setScalar(place > 0 && place < lastStop - 0.05 ? 1 : 0);
+      const place = at - 2 + ((((car.at + car.way * 0.2 * clock - at) % 14) + 14) % 14);
+      beyond(place, mover.position);
+      beyond(place + car.way * 0.05, ahead);
       mover.lookAt(ahead);
-      mover.translateX(car.lane);
-      mover.position.y = 0.12;
+      mover.translateX(-LANE); // its own right, since it faces +z
+      mover.position.y = 0.035;
       mover.updateMatrix();
-      carMesh.setMatrixAt(i, mover.matrix);
+      traffic.place(i, mover.matrix);
     });
-    carMesh.instanceMatrix.needsUpdate = true;
-    mover.scale.setScalar(1);
+    traffic.moved();
     planes.forEach((plane, i) => {
       const x = ((((plane.x + plane.way * plane.speed * clock) % 120) + 120) % 120) - 60;
       const depth = ((((plane.z + camera.position.z) % 90) + 90) % 90) + 22;
@@ -606,6 +673,7 @@ export function createCity(stage: HTMLElement, { stops, colors, still, quality, 
         }
       });
       mirror?.dispose?.();
+      surroundings.dispose();
       bloom.dispose();
       composer.dispose();
       renderer.dispose();
