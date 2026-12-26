@@ -1,5 +1,6 @@
 ---
 import Activity from "../components/Activity.astro";
+import CredentialsTile from "../components/CredentialsTile.astro";
 import ExportProgress from "../components/ExportProgress.astro";
 import MissionCard from "../components/MissionCard.astro";
 import ProjectCard from "../components/ProjectCard.astro";
@@ -38,6 +39,7 @@ const recent = [...projects]
 
   <div class="dashboard">
     <SkillTree projects={projects} />
+    <CredentialsTile />
 
     <section aria-labelledby="recent-title">
       <h2 id="recent-title">Recently updated</h2>

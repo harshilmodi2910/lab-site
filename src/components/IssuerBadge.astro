@@ -1,0 +1,56 @@
+---
+// Original badges, in the shape of the site's logo. No real company logos.
+// To add an issuer, add one line here.
+import { LOGO_STROKES } from "../lib/logo";
+
+const ISSUERS: Record<string, [code: string, accent: string]> = {
+  CompTIA: ["CT", "#E5484D"],
+  ISC2: ["ISC²", "#3B9EFF"],
+  ISACA: ["ISA", "#2BB3A3"],
+  "ISACA (CMMC program)": ["ISA", "#2BB3A3"],
+  AWS: ["AWS", "#FF9F1C"],
+  Microsoft: ["MS", "#4CC2FF"],
+  Google: ["GC", "#7EE081"],
+  "Cloud Security Alliance": ["CSA", "#5EF2C2"],
+  IAPP: ["IAPP", "#A78BFA"],
+  PMI: ["PMI", "#F4C36A"],
+  "GIAC (SANS)": ["GIAC", "#FF6B8A"],
+  TestOut: ["TO", "#8A98AB"],
+  Okta: ["OK", "#8A98AB"],
+  CyberArk: ["CA", "#8A98AB"],
+  SailPoint: ["SP", "#8A98AB"],
+  IDPro: ["IDP", "#8A98AB"],
+  "Scrum.org": ["SCR", "#8A98AB"],
+};
+
+interface Props {
+  issuer: string;
+  held?: boolean; // a solid outline. Dashed means not earned yet
+  size?: number;
+}
+const { issuer, held = false, size = 40 } = Astro.props;
+if (!ISSUERS[issuer]) throw new Error(`Add "${issuer}" to ISSUERS in IssuerBadge.astro`);
+const [code, accent] = ISSUERS[issuer];
+---
+
+<svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
+  <path d={LOGO_STROKES[0]} stroke={accent} stroke-dasharray={held ? undefined : "2.6 2.2"}></path>
+  <text x="16" y="16" font-size={code.length > 3 ? 6.6 : 8}>{code}</text>
+</svg>
+
+<style>
+  path {
+    fill: none;
+    stroke-width: 1.5;
+    stroke-linejoin: round;
+  }
+
+  text {
+    fill: var(--text);
+    font-family: var(--font-mono);
+    font-weight: 600;
+    letter-spacing: -0.03em;
+    text-anchor: middle;
+    dominant-baseline: central;
+  }
+</style>

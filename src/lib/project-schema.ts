@@ -16,15 +16,15 @@ export const STATUSES = ["planned", "in-progress", "blocked", "done", "postponed
 
 export const TAGS = ["SOC", "GRC", "Cloud", "AI", "Offensive", "Network", "Forensics"] as const;
 
-const text = z.string().trim().min(1);
+export const text = z.string().trim().min(1);
 
 // YAML turns an unquoted 2026-01-31 into a Date, so accept both forms.
-const isoDate = z.preprocess(
+export const isoDate = z.preprocess(
   (value) => (value instanceof Date ? value.toISOString().slice(0, 10) : value),
   z.iso.date("Use a date like 2026-01-31"),
 );
 
-const projectId = z.string().regex(/^(LAB|AI|CAP|SHP)-\d{2}$/, "Use an ID like LAB-06");
+export const projectId = z.string().regex(/^(LAB|AI|CAP|SHP)-\d{2}$/, "Use an ID like LAB-06");
 
 // strictObject rejects unknown fields, which catches typos like "githubURL".
 export const projectSchema = z

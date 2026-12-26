@@ -1,0 +1,129 @@
+---
+// Demand, respect and skill value as three bars each. Only CyberSeek certs have a real count.
+import { Icon } from "astro-icon/components";
+import type { Cert } from "../lib/cert-schema";
+
+interface Props {
+  cert: Cert;
+}
+const { cert } = Astro.props;
+const BARS = { highest: 3, high: 3, medium: 2, low: 1 };
+const rows = [
+  { label: "Demand", icon: "lucide:trending-up", value: cert.demand },
+  { label: "Respect", icon: "lucide:gem", value: cert.respect },
+  { label: "Skill value", icon: "lucide:wrench", value: cert.skillValue },
+];
+const capital = (word: string) => word[0].toUpperCase() + word.slice(1);
+---
+
+<div class="meters" data-meters>
+  <dl>
+    {
+      rows.map(({ label, icon, value }) => (
+        <div>
+          <dt>
+            <Icon name={icon} size={14} aria-hidden="true" />
+            {label}
+            {label === "Demand" && !cert.demandCount && <span class="tag" title="My estimate, not a real count">est.</span>}
+          </dt>
+          <dd>
+            <span class="bars" aria-hidden="true">
+              {[1, 2, 3].map((bar) => <i class:list={{ on: bar <= BARS[value] }} style={`--i:${bar - 1}`} />)}
+            </span>
+            {capital(value)}
+          </dd>
+        </div>
+      ))
+    }
+  </dl>
+  {
+    cert.demandCount && (
+      <p class="source">
+        <span class="mono count">
+          <span data-count={cert.demandCount}>{cert.demandCount.toLocaleString("en-US")}</span> postings
+        </span>
+        <span class="tag">CyberSeek</span>
+      </p>
+    )
+  }
+</div>
+
+<style>
+  .meters {
+    display: grid;
+    gap: var(--space-2);
+  }
+
+  dl {
+    display: grid;
+    gap: var(--space-1);
+  }
+
+  dl > div {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: var(--space-3);
+  }
+
+  dt,
+  dd {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: var(--text-14);
+  }
+
+  dt {
+    color: var(--text-muted);
+  }
+
+  dd {
+    width: 9rem;
+  }
+
+  .bars {
+    display: grid;
+    flex: 1;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 3px;
+    max-width: 66px;
+  }
+
+  i {
+    height: 5px;
+    overflow: hidden;
+    border-radius: 1px;
+    background: rgb(138 152 171 / 0.25);
+  }
+
+  .on::before {
+    content: "";
+    display: block;
+    height: 100%;
+    background: var(--domain, var(--text));
+    transform-origin: left;
+    transition: transform 200ms linear calc(var(--i) * 200ms); /* 600ms for all three */
+  }
+
+  :global(.waiting) .on::before {
+    transform: scaleX(0);
+  }
+
+  .source {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-2);
+    font-size: var(--text-14);
+  }
+
+  .count {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .tag {
+    color: var(--text-muted);
+    font-size: 0.8125rem;
+  }
+</style>

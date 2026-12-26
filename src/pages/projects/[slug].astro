@@ -4,6 +4,7 @@ import { getEntry, render } from "astro:content";
 import DiagramFrame from "../../components/DiagramFrame.astro";
 import ImpactMeter from "../../components/ImpactMeter.astro";
 import PlateStack from "../../components/PlateStack.astro";
+import PreparesFor from "../../components/PreparesFor.astro";
 import Section from "../../components/Section.astro";
 import StatusChip from "../../components/StatusChip.astro";
 import StepList from "../../components/StepList.astro";
@@ -105,6 +106,7 @@ const section = (id: string) => sections.find((item) => item.id === id);
       <div><dt>Roadmap</dt><dd>{stop}</dd></div>
       {project.steps.length > 0 && <div><dt>Progress</dt><dd><StepProgress project={project} bare /></dd></div>}
     </dl>
+    <PreparesFor project={project.id} />
     {
       isShipped(project) && (
         <div class="actions">

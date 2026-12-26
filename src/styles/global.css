@@ -150,6 +150,31 @@ a:focus-visible plate-stack {
   --plate-side: #8a94a0;
 }
 
+/* One color per cert domain. Components read it as --domain. */
+[data-domain="cyber"] {
+  --domain: var(--signal);
+}
+
+[data-domain="grc"] {
+  --domain: var(--cert-grc);
+}
+
+[data-domain="cloud"] {
+  --domain: var(--sky);
+}
+
+[data-domain="iam"] {
+  --domain: var(--cert-iam);
+}
+
+[data-domain="ai"] {
+  --domain: var(--violet);
+}
+
+[data-domain="pm"] {
+  --domain: var(--cert-pm);
+}
+
 /* One color per status. Components read it as --status. */
 [data-status] {
   --status: var(--text-muted); /* postponed */
@@ -189,7 +214,7 @@ a:focus-visible plate-stack {
   white-space: nowrap;
 }
 
-/* Violet is only ever used for the AI tag. */
+/* Violet is only ever used for AI. */
 .chip[data-tag="AI"] {
   color: var(--violet);
 }

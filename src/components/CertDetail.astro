@@ -1,0 +1,148 @@
+---
+// Every field of a cert, shown in the drawer on the certifications page. It waits in a template,
+// where shared icon sprites can't be found, so its icons are inline.
+import { Icon } from "astro-icon/components";
+import type { Cert } from "../lib/cert-schema";
+import { DOMAINS, LEVELS, certDate, filled, isHeld } from "../lib/certs";
+import CertMeters from "./CertMeters.astro";
+import IssuerBadge from "./IssuerBadge.astro";
+import PlanChip from "./PlanChip.astro";
+
+interface Props {
+  cert: Cert;
+  projects: { id: string; slug: string; title: string }[];
+}
+const { cert, projects } = Astro.props;
+const verify = filled(cert.verifyUrl);
+const facts = [
+  ["Area", DOMAINS[cert.domain].title],
+  ["Level", `${LEVELS[cert.level]}, ${cert.level} of 4`],
+  ["Experience", cert.experience],
+  ["Demand note", cert.demandNote],
+  ["Skill note", cert.skillNote],
+  ["Formerly", cert.renamedFrom],
+  ["Launched", cert.isNew && "2025 or 2026"],
+  ["Earned", isHeld(cert) && (certDate(cert.earnedDate) ?? "Date to add")],
+  ["Expires", isHeld(cert) && (cert.expiresDate ? (certDate(cert.expiresDate) ?? "Date to add") : "Doesn't expire")],
+].filter((fact): fact is [string, string] => Boolean(fact[1]));
+---
+
+<div class="detail" data-domain={cert.domain}>
+  <div class="head">
+    <IssuerBadge issuer={cert.issuer} held={isHeld(cert)} size={56} />
+    <div>
+      <h2 id="cert-title">{cert.name}</h2>
+      <p class="muted">{cert.issuer}</p>
+    </div>
+  </div>
+  <PlanChip plan={cert.plan} />
+  <p class="fit">{cert.fit}</p>
+  <CertMeters cert={cert} />
+  <dl class="facts">
+    {facts.map(([term, value]) => <div><dt>{term}</dt><dd>{value}</dd></div>)}
+  </dl>
+  {
+    projects.length > 0 && (
+      <div>
+        <h3>Related projects</h3>
+        <ul class="projects">
+          {projects.map((project) => (
+            <li><a href={`/projects/${project.slug}/`}><span class="mono">{project.id}</span> {project.title}</a></li>
+          ))}
+        </ul>
+      </div>
+    )
+  }
+  <div class="actions">
+    {
+      cert.url ? (
+        <a class="button" href={cert.url} target="_blank" rel="noopener">
+          <Icon name="lucide:external-link" is:inline size={16} aria-hidden="true" />
+          Official page
+        </a>
+      ) : (
+        <p class="muted">No official link added yet.</p>
+      )
+    }
+    {
+      verify && (
+        <a class="button" href={verify} target="_blank" rel="noopener">
+          <Icon name="lucide:badge-check" is:inline size={16} aria-hidden="true" />
+          Verify
+        </a>
+      )
+    }
+  </div>
+</div>
+
+<style>
+  .detail {
+    display: grid;
+    justify-items: start;
+    gap: var(--space-5);
+  }
+
+  .detail > :global(.meters),
+  .facts {
+    width: 100%;
+  }
+
+  .head {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    padding-right: var(--space-7); /* room for the close button */
+  }
+
+  h2 {
+    font-size: var(--text-28);
+    letter-spacing: -0.02em;
+  }
+
+  h3 {
+    margin-bottom: var(--space-2);
+    font-size: var(--text-16);
+  }
+
+  .fit {
+    font-size: var(--text-20);
+    font-style: italic;
+    line-height: 1.45;
+  }
+
+  .facts > div {
+    display: grid;
+    grid-template-columns: 8.5rem 1fr;
+    gap: var(--space-3);
+    padding-block: var(--space-3);
+    border-top: 1px solid var(--border);
+  }
+
+  dt {
+    color: var(--text-muted);
+  }
+
+  .projects {
+    display: grid;
+    gap: var(--space-1);
+    padding: 0;
+    list-style: none;
+  }
+
+  .projects a {
+    display: inline-block;
+    padding-block: var(--space-1);
+    text-underline-offset: 4px;
+  }
+
+  .projects .mono {
+    margin-right: var(--space-2);
+    color: var(--text-muted);
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+  }
+</style>

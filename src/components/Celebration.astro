@@ -1,42 +1,70 @@
 ---
-// A one-time burst from the Shipped button, on the first visit after a project ships.
+// A one-time burst from the header, on the first visit after a project ships or a cert is earned.
 // Projects from before the roadmap don't count: they aren't news.
+import { getCerts, isHeld } from "../lib/certs";
 import { getShipped } from "../lib/shipped";
 
-const shipped = (await getShipped())
-  .filter((project) => project.tier !== "shipped-earlier")
-  .map(({ id, title, slug }) => ({ id, title, slug }));
+const news = [
+  {
+    key: "hm-labs:celebrated",
+    several: { text: "projects shipped", href: "/shipped/" },
+    items: (await getShipped())
+      .filter((project) => project.tier !== "shipped-earlier")
+      .map(({ id, title, slug }) => ({ id, text: `${title} shipped`, href: `/shipped/${slug}/` })),
+  },
+  {
+    key: "hm-labs:celebrated-certs",
+    quietStart: true, // the certs held on the very first visit aren't news either
+    several: { text: "certs earned", href: "/certifications/" },
+    items: (await getCerts()).filter(isHeld).map(({ id, name }) => ({ id, text: `${name} earned`, href: `/certifications/#${id}` })),
+  },
+].filter(({ items }) => items.length > 0);
 ---
 
 {
-  shipped.length > 0 && (
-    <shipped-celebration data-shipped={JSON.stringify(shipped)}>
+  news.length > 0 && (
+    <news-celebration data-news={JSON.stringify(news)}>
       <span class="ring" aria-hidden="true" />
       <p role="status" />
-    </shipped-celebration>
+    </news-celebration>
   )
 }
 
 <script>
-  const KEY = "hm-labs:celebrated";
+  interface Item {
+    id: string;
+    text: string;
+    href: string;
+  }
+  interface News {
+    key: string;
+    quietStart?: boolean;
+    several: Omit<Item, "id">;
+    items: Item[];
+  }
 
-  class ShippedCelebration extends HTMLElement {
+  class NewsCelebration extends HTMLElement {
     connectedCallback() {
-      const shipped = JSON.parse(this.dataset.shipped!) as { id: string; title: string; slug: string }[];
-      let fresh: typeof shipped;
-      try {
-        const seen = JSON.parse(localStorage.getItem(KEY) ?? "[]") as string[];
-        fresh = shipped.filter(({ id }) => !seen.includes(id));
-        if (fresh.length === 0) return;
-        localStorage.setItem(KEY, JSON.stringify(shipped.map(({ id }) => id)));
-      } catch {
-        return; // without storage it would replay on every page
-      }
-
-      const link = document.createElement("a");
-      link.href = fresh.length === 1 ? `/shipped/${fresh[0].slug}/` : "/shipped/";
-      link.textContent = fresh.length === 1 ? `${fresh[0].title} shipped` : `${fresh.length} projects shipped`;
-      this.querySelector("p")!.append(link);
+      const links = (JSON.parse(this.dataset.news!) as News[]).flatMap(({ key, quietStart, several, items }) => {
+        let fresh: Item[];
+        try {
+          const saved = localStorage.getItem(key);
+          const seen = JSON.parse(saved ?? "[]") as string[];
+          fresh = items.filter(({ id }) => !seen.includes(id));
+          if (fresh.length === 0) return [];
+          localStorage.setItem(key, JSON.stringify(items.map(({ id }) => id)));
+          if (!saved && quietStart) return [];
+        } catch {
+          return []; // without storage it would replay on every page
+        }
+        const { text, href } = fresh.length === 1 ? fresh[0] : { ...several, text: `${fresh.length} ${several.text}` };
+        const link = document.createElement("a");
+        link.href = href;
+        link.textContent = text;
+        return [link];
+      });
+      if (links.length === 0) return;
+      this.querySelector("p")!.append(...links);
       this.classList.add("show");
       setTimeout(() => this.classList.remove("show"), 6000);
 
@@ -65,11 +93,11 @@ const shipped = (await getShipped())
     }
   }
 
-  if (!customElements.get("shipped-celebration")) customElements.define("shipped-celebration", ShippedCelebration);
+  if (!customElements.get("news-celebration")) customElements.define("news-celebration", NewsCelebration);
 </script>
 
 <style>
-  shipped-celebration {
+  news-celebration {
     position: absolute;
     inset: 0;
     pointer-events: none;
@@ -83,7 +111,7 @@ const shipped = (await getShipped())
     opacity: 0;
   }
 
-  shipped-celebration :global(i) {
+  news-celebration :global(i) {
     position: absolute;
     top: calc(50% - 3px);
     left: calc(50% - 3px);

@@ -1,4 +1,5 @@
 ---
+import { Icon } from "astro-icon/components";
 import Celebration from "./Celebration.astro";
 import LogoMark from "./LogoMark.astro";
 import { NAV, isCurrent } from "../lib/nav";
@@ -16,9 +17,11 @@ const { pathname } = Astro.url;
 
     <nav aria-label="Main">
       {
-        NAV.map(({ label, href }) => (
+        NAV.map(({ label, href, icon, count }) => (
           <a href={href} aria-current={isCurrent(href, pathname) ? "page" : undefined}>
+            {count !== undefined && <Icon name={icon} size={16} aria-hidden="true" />}
             {label}
+            {count !== undefined && <span class="count">{count}<span class="sr-only"> held</span></span>}
             {isCurrent(href, pathname) && <i class="here" />}
           </a>
         ))
@@ -89,6 +92,7 @@ const { pathname } = Astro.url;
     position: relative;
     display: inline-flex;
     align-items: center;
+    gap: var(--space-2);
     height: var(--header-height);
     padding: 0 var(--space-4);
     color: var(--text-muted);
@@ -122,11 +126,10 @@ const { pathname } = Astro.url;
   }
 
   .shipped {
-    gap: var(--space-2);
     margin-right: calc(-1 * var(--space-4));
   }
 
-  /* Mint, because shipped projects are done. */
+  /* Mint, because shipped projects and held certs are done. */
   .count {
     color: var(--signal);
     font-variant-numeric: tabular-nums;

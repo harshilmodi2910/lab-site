@@ -1,0 +1,57 @@
+---
+// Certs that list this project in relatedProjects.
+import { Icon } from "astro-icon/components";
+import { getCerts, isHeld } from "../lib/certs";
+
+interface Props {
+  project: string;
+}
+const { project } = Astro.props;
+const certs = (await getCerts()).filter((cert) => cert.relatedProjects?.includes(project));
+---
+
+{
+  certs.length > 0 && (
+    <div class="prepares">
+      <p id="prepares-for">Prepares for</p>
+      <ul class="chip-list" aria-labelledby="prepares-for">
+        {certs.map((cert) => (
+          <li>
+            <a class="chip" href={`/certifications/#${cert.id}`} title={isHeld(cert) ? "Held" : undefined}>
+              {isHeld(cert) && <Icon name="lucide:badge-check" size={14} aria-hidden="true" />}
+              {cert.name}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+<style>
+  .prepares {
+    display: grid;
+    gap: var(--space-2);
+  }
+
+  p {
+    color: var(--text-muted);
+    font-size: var(--text-14);
+  }
+
+  .chip {
+    min-height: 40px;
+    background: rgb(7 10 15 / 0.6);
+    color: var(--text);
+    text-decoration: none;
+    white-space: normal;
+  }
+
+  .chip:hover {
+    border-color: var(--text-muted);
+  }
+
+  .chip :global(svg) {
+    color: var(--signal);
+  }
+</style>

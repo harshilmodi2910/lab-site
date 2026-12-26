@@ -1,0 +1,702 @@
+---
+import { Icon } from "astro-icon/components";
+import CertCard from "../../components/CertCard.astro";
+import CertPath from "../../components/CertPath.astro";
+import CredentialSeal from "../../components/CredentialSeal.astro";
+import PageHeading from "../../components/PageHeading.astro";
+import Base from "../../layouts/Base.astro";
+import { CERT_DOMAINS } from "../../lib/cert-schema";
+import { DOMAINS, LEVELS, getCerts, isHeld } from "../../lib/certs";
+import { getProjects } from "../../lib/projects";
+
+const certs = await getCerts();
+const projects = new Map((await getProjects()).map(({ id, slug, title }) => [id, { id, slug, title }]));
+const held = certs.filter(isHeld);
+const stats = [
+  ["Held", held.length],
+  ["Next up", certs.filter((cert) => cert.plan === "next").length],
+  ["Tracked", certs.length],
+];
+// Seven plans, five filters: the close ones share.
+const planFilters = [
+  ["held", "Held"],
+  ["next", "Next"],
+  ["consider", "Consider or optional"],
+  ["later", "Later or much later"],
+  ["skip", "Skip"],
+];
+const FILTER_OF: Record<string, string> = { optional: "consider", "much-later": "later" };
+---
+
+<Base title="Certifications" description="The certifications I hold, plan and skip.">
+  <div class="scene scene--low top" data-scene="all">
+    <PageHeading title="Certifications" lede="What I hold, what comes next, and what I'm skipping." />
+    <dl class="stats">
+      {stats.map(([label, value]) => <div><dt>{label}</dt><dd>{value}</dd></div>)}
+    </dl>
+  </div>
+
+  <cert-vault>
+    <section aria-labelledby="held-title">
+      <h2 id="held-title">My credentials</h2>
+      <ul class="seals">
+        {held.map((cert) => <li data-reveal><CredentialSeal cert={cert} /></li>)}
+      </ul>
+    </section>
+
+    <section aria-labelledby="path-title">
+      <h2 id="path-title">My path</h2>
+      <CertPath certs={certs} />
+    </section>
+
+    <section aria-labelledby="map-title">
+      <h2 id="map-title">The map</h2>
+      <form aria-label="Filter certifications">
+        <fieldset>
+          <legend class="sr-only">Area</legend>
+          <label class="chip"><input class="sr-only" type="radio" name="domain" value="" checked />All</label>
+          {
+            CERT_DOMAINS.map((domain) => (
+              <label class="chip" data-domain={domain}>
+                <input class="sr-only" type="radio" name="domain" value={domain} />
+                <Icon name={DOMAINS[domain].icon} size={16} aria-hidden="true" />
+                {DOMAINS[domain].label}
+              </label>
+            ))
+          }
+        </fieldset>
+        <label class="select">
+          <span>Level</span>
+          <select name="level">
+            <option value="">All</option>
+            {Object.entries(LEVELS).map(([level, name]) => <option value={level}>{level} {name}</option>)}
+          </select>
+          <Icon name="lucide:chevron-down" size={16} aria-hidden="true" />
+        </label>
+        <label class="select">
+          <span>Plan</span>
+          <select name="plan">
+            <option value="">All</option>
+            {planFilters.map(([value, label]) => <option value={value}>{label}</option>)}
+          </select>
+          <Icon name="lucide:chevron-down" size={16} aria-hidden="true" />
+        </label>
+        <label class="toggle"><input type="checkbox" name="demand" value="high" /><i aria-hidden="true"></i>High demand only</label>
+      </form>
+
+      <div class="summary">
+        <p role="status">{certs.length} certifications</p>
+        <button type="button" class="clear" hidden>Clear filters</button>
+      </div>
+
+      {
+        CERT_DOMAINS.map((domain) => (
+          <section class="domain" data-domain={domain} aria-labelledby={`${domain}-title`}>
+            <h3 id={`${domain}-title`}>
+              <Icon name={DOMAINS[domain].icon} size={22} aria-hidden="true" />
+              {DOMAINS[domain].title}
+            </h3>
+            <ul class="grid">
+              {certs
+                .filter((cert) => cert.domain === domain)
+                .map((cert) => (
+                  <li
+                    id={cert.id}
+                    data-reveal
+                    data-level={cert.level}
+                    data-filter={FILTER_OF[cert.plan] ?? cert.plan}
+                    data-demand={cert.demand.startsWith("high") ? "high" : undefined}
+                  >
+                    <CertCard cert={cert} projects={(cert.relatedProjects ?? []).map((id) => projects.get(id)!)} />
+                  </li>
+                ))}
+            </ul>
+          </section>
+        ))
+      }
+
+      <div class="empty" hidden>
+        <h3>No certifications match</h3>
+        <p class="muted">Try fewer filters.</p>
+        <button type="button" class="button clear">Clear filters</button>
+      </div>
+    </section>
+
+    <section class="legend" aria-labelledby="legend-title">
+      <h2 id="legend-title">How to read this</h2>
+      <dl>
+        <div>
+          <dt><Icon name="lucide:trending-up" size={18} aria-hidden="true" />Job demand</dt>
+          <dd>
+            How often U.S. job postings name the cert. Real counts for five certs come from CyberSeek, covering U.S.
+            cybersecurity listings from May 2024 to April 2025. Everything else is marked "est." and is my estimate.
+          </dd>
+        </div>
+        <div>
+          <dt><Icon name="lucide:gem" size={18} aria-hidden="true" />Respect</dt>
+          <dd>How much hiring managers trust it. My judgment.</dd>
+        </div>
+        <div>
+          <dt><Icon name="lucide:wrench" size={18} aria-hidden="true" />Skill value</dt>
+          <dd>Whether studying it builds job skills, not just terms. My judgment.</dd>
+        </div>
+      </dl>
+      <p>In one sample of 2,694 cybersecurity postings, 74.8% named no certification at all. Projects matter more.</p>
+      <p class="muted">Exam versions and rules change. Check the issuer's page before booking.</p>
+    </section>
+
+    <dialog aria-labelledby="cert-title">
+      <button type="button" class="close" aria-label="Close"><Icon name="lucide:x" size={20} aria-hidden="true" /></button>
+      <div class="body"></div>
+    </dialog>
+  </cert-vault>
+</Base>
+
+<script>
+  const FIELDS = ["domain", "level", "plan", "demand"] as const;
+  const EASE = "cubic-bezier(0.2, 0.8, 0.2, 1)";
+
+  class CertVault extends HTMLElement {
+    private observer?: IntersectionObserver;
+
+    connectedCallback() {
+      this.setUpFilters();
+      this.setUpDrawer();
+      if (!matchMedia("(prefers-reduced-motion: reduce)").matches) this.setUpMeters();
+    }
+
+    disconnectedCallback() {
+      this.observer?.disconnect();
+    }
+
+    private setUpFilters() {
+      const form = this.querySelector("form")!;
+      const items = [...this.querySelectorAll<HTMLElement>(".grid > li")];
+      const areas = [...this.querySelectorAll<HTMLElement>(".domain")];
+
+      const apply = (animate: boolean) => {
+        const data = new FormData(form);
+        const [domain, level, plan, demand] = FIELDS.map((name) => String(data.get(name) ?? ""));
+        const moving = animate && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+        const before = new Map(moving ? items.filter((item) => item.checkVisibility()).map((item) => [item, item.getBoundingClientRect()]) : []);
+
+        let shown = 0;
+        for (const area of areas) {
+          let any = false;
+          for (const item of area.querySelectorAll<HTMLElement>(".grid > li")) {
+            const match =
+              (!domain || area.dataset.domain === domain) &&
+              (!level || item.dataset.level === level) &&
+              (!plan || item.dataset.filter === plan) &&
+              (!demand || item.dataset.demand === demand);
+            item.hidden = !match;
+            any ||= match;
+            shown += Number(match);
+          }
+          area.hidden = !any;
+        }
+
+        // Cards that stay slide to their new places, and new ones fade in.
+        if (moving) {
+          for (const item of items) {
+            if (!item.checkVisibility()) continue;
+            const now = item.getBoundingClientRect();
+            const old = before.get(item);
+            if (now.top > innerHeight && !(old && old.top < innerHeight)) continue;
+            item.style.opacity = "";
+            item.animate(
+              [
+                old ? { transform: `translate(${old.left - now.left}px, ${old.top - now.top}px)` } : { opacity: 0 },
+                { opacity: 1, transform: "none" },
+              ],
+              { duration: 320, easing: EASE },
+            );
+          }
+        }
+
+        const filtered = Boolean(domain || level || plan || demand);
+        this.querySelector("[role=status]")!.textContent = filtered
+          ? `${shown} of ${items.length} certifications`
+          : `${items.length} certifications`;
+        this.querySelector<HTMLElement>(".summary .clear")!.hidden = !filtered || shown === 0;
+        this.querySelector<HTMLElement>(".empty")!.hidden = shown > 0;
+      };
+
+      const saveToUrl = () => {
+        const url = new URL(location.href);
+        const data = new FormData(form);
+        for (const name of FIELDS) {
+          const value = String(data.get(name) ?? "");
+          if (value) url.searchParams.set(name, value);
+          else url.searchParams.delete(name);
+        }
+        url.hash = "";
+        history.replaceState(history.state, "", url);
+      };
+
+      // Start from the URL. Values that aren't real options are ignored.
+      const readUrl = () => {
+        const params = new URLSearchParams(location.search);
+        for (const input of form.querySelectorAll<HTMLInputElement>("[name=domain]")) input.checked = input.value === (params.get("domain") ?? "");
+        if (!form.querySelector("[name=domain]:checked")) form.querySelector<HTMLInputElement>("[name=domain]")!.checked = true;
+        for (const select of form.querySelectorAll("select")) {
+          select.value = params.get(select.name) ?? "";
+          if (select.selectedIndex === -1) select.value = "";
+        }
+        form.querySelector<HTMLInputElement>("[name=demand]")!.checked = params.get("demand") === "high";
+        apply(false);
+      };
+      readUrl();
+      // During a page change the address updates just after this runs, so read it again.
+      document.addEventListener("astro:after-swap", () => setTimeout(readUrl), { once: true });
+
+      form.addEventListener("input", () => {
+        apply(true);
+        saveToUrl();
+      });
+      form.addEventListener("submit", (event) => event.preventDefault());
+      const clear = () => {
+        form.reset();
+        apply(true);
+        saveToUrl();
+      };
+      for (const button of this.querySelectorAll(".clear")) {
+        button.addEventListener("click", () => {
+          clear();
+          form.querySelector<HTMLInputElement>("[name=domain]")!.focus();
+        });
+      }
+      // A path chip must be able to reach its card, whatever is filtered.
+      this.addEventListener("click", (event) => {
+        const link = (event.target as Element).closest<HTMLAnchorElement>('a[href^="#"]');
+        if (link && !this.querySelector(link.hash)?.checkVisibility()) clear();
+      });
+    }
+
+    private setUpDrawer() {
+      const dialog = this.querySelector("dialog")!;
+      const body = dialog.querySelector(".body")!;
+      this.addEventListener("click", (event) => {
+        const card = (event.target as Element).closest(".open")?.closest("article");
+        if (!card) return;
+        body.replaceChildren(card.querySelector("template")!.content.cloneNode(true));
+        dialog.showModal();
+        dialog.scrollTop = 0;
+      });
+      dialog.querySelector(".close")!.addEventListener("click", () => dialog.close());
+      // A click outside the drawer lands on the dialog itself.
+      dialog.addEventListener("click", (event) => {
+        if (event.target === dialog) dialog.close();
+      });
+    }
+
+    // Bars fill and real counts count up, once, when a card is first seen.
+    private setUpMeters() {
+      this.observer = new IntersectionObserver(
+        (entries) => {
+          for (const { isIntersecting, target } of entries) {
+            if (!isIntersecting) continue;
+            this.observer!.unobserve(target);
+            target.classList.remove("waiting");
+            const number = target.querySelector<HTMLElement>("[data-count]");
+            if (number) countUp(number);
+          }
+        },
+        { threshold: 0.4 },
+      );
+      for (const meters of this.querySelectorAll("[data-meters]")) {
+        meters.classList.add("waiting");
+        this.observer.observe(meters);
+      }
+    }
+  }
+
+  function countUp(number: HTMLElement) {
+    const total = Number(number.dataset.count);
+    const start = performance.now();
+    const tick = (now: number) => {
+      const t = Math.min(1, Math.max(0, (now - start) / 900));
+      number.textContent = Math.round(total * (1 - (1 - t) ** 3)).toLocaleString("en-US");
+      if (t < 1) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+
+  if (!customElements.get("cert-vault")) customElements.define("cert-vault", CertVault);
+</script>
+
+<style>
+  @media (max-width: 899.98px) {
+    .top {
+      min-height: 62svh; /* room for the towers above the words */
+    }
+  }
+
+  .stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+  }
+
+  .stats > div {
+    display: flex;
+    flex-direction: column-reverse;
+    min-width: 6.5rem;
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-button);
+    background: rgb(14 20 28 / 0.88);
+  }
+
+  .stats dt {
+    color: var(--text-muted);
+    font-size: var(--text-14);
+  }
+
+  .stats dd {
+    font-size: var(--text-28);
+    font-weight: 500;
+    line-height: 1.2;
+    font-variant-numeric: tabular-nums;
+  }
+
+  cert-vault {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-8);
+    margin-top: var(--space-6);
+  }
+
+  h2 {
+    margin-bottom: var(--space-5);
+    font-size: var(--text-28);
+    letter-spacing: -0.02em;
+  }
+
+  .seals,
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
+    gap: var(--space-4);
+    padding: 0;
+    list-style: none;
+  }
+
+  .seals {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+    gap: var(--space-5);
+  }
+
+  /* The card a link points at */
+  .grid > li:target > :global(article) {
+    border-color: var(--domain);
+    box-shadow: 0 0 0 1px var(--domain);
+  }
+
+  form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+  }
+
+  fieldset {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    min-width: 0;
+    margin-right: auto;
+    padding: 0;
+    border: 0;
+  }
+
+  fieldset .chip {
+    position: relative;
+    min-height: 44px;
+    padding-inline: var(--space-4);
+    cursor: pointer;
+    transition:
+      border-color var(--fast) var(--ease),
+      color var(--fast) var(--ease);
+  }
+
+  fieldset .chip :global(svg) {
+    color: var(--domain);
+  }
+
+  fieldset .chip:hover {
+    border-color: var(--text-muted);
+  }
+
+  fieldset .chip:has(:checked) {
+    border-color: var(--domain, var(--text));
+    background: var(--surface-2);
+    color: var(--text);
+  }
+
+  .chip:has(:focus-visible),
+  .toggle:has(:focus-visible) {
+    outline: 2px solid var(--signal);
+    outline-offset: 3px;
+  }
+
+  .select {
+    position: relative;
+    display: flex;
+    align-items: center;
+    height: 44px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-button);
+    background: var(--surface-1);
+  }
+
+  .select:hover {
+    border-color: var(--text-muted);
+  }
+
+  .select:focus-within {
+    outline: 2px solid var(--signal);
+    outline-offset: 2px;
+  }
+
+  .select span {
+    padding-left: var(--space-3);
+    color: var(--text-muted);
+    font-size: var(--text-14);
+  }
+
+  .select :global(svg) {
+    position: absolute;
+    right: var(--space-3);
+    color: var(--text-muted);
+    pointer-events: none;
+  }
+
+  select {
+    height: 100%;
+    padding: 0 calc(var(--space-3) + 24px) 0 var(--space-2);
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    appearance: none;
+    cursor: pointer;
+    field-sizing: content;
+  }
+
+  option {
+    background: var(--surface-2);
+  }
+
+  .toggle {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: 44px;
+    border-radius: var(--radius-button);
+    cursor: pointer;
+  }
+
+  .toggle input {
+    position: absolute;
+    opacity: 0;
+  }
+
+  .toggle i {
+    width: 40px;
+    height: 24px;
+    padding: 3px;
+    border: 1px solid var(--text-muted);
+    border-radius: 12px;
+    transition: background-color var(--fast) var(--ease);
+  }
+
+  .toggle i::before {
+    content: "";
+    display: block;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--text-muted);
+    transition: transform 200ms var(--ease);
+  }
+
+  .toggle :checked + i {
+    border-color: var(--text);
+    background: var(--text);
+  }
+
+  .toggle :checked + i::before {
+    background: var(--bg);
+    transform: translateX(16px);
+  }
+
+  .summary {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    min-height: 44px;
+    margin-top: var(--space-3);
+    color: var(--text-muted);
+  }
+
+  .summary .clear {
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+    cursor: pointer;
+  }
+
+  .domain {
+    padding-block: var(--space-4) var(--space-6);
+  }
+
+  .domain h3 {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    margin-bottom: var(--space-4);
+    font-size: var(--text-20);
+  }
+
+  .domain h3 :global(svg) {
+    color: var(--domain);
+  }
+
+  .empty {
+    display: grid;
+    justify-items: center;
+    gap: var(--space-3);
+    padding: var(--space-8) var(--space-4);
+    border: 1px dashed var(--border);
+    border-radius: var(--radius-card);
+    text-align: center;
+  }
+
+  .empty .button {
+    background: none;
+    font: inherit;
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .legend {
+    display: grid;
+    gap: var(--space-4);
+    max-width: 72ch;
+  }
+
+  .legend h2 {
+    margin-bottom: 0;
+  }
+
+  .legend dl {
+    display: grid;
+    gap: var(--space-4);
+  }
+
+  .legend dt {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-weight: 600;
+  }
+
+  .legend dd {
+    color: var(--text-muted);
+  }
+
+  /* The details: a panel from the right, or from the bottom on phones. */
+  dialog {
+    position: fixed;
+    inset: auto 0 0;
+    width: 100%;
+    max-width: none;
+    max-height: 85dvh;
+    margin: 0;
+    padding: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border: 0;
+    border-top: 1px solid var(--border);
+    border-radius: var(--radius-card) var(--radius-card) 0 0;
+    background: var(--surface-1);
+    color: var(--text);
+  }
+
+  dialog[open] {
+    animation: from-bottom 380ms var(--ease);
+  }
+
+  dialog::backdrop {
+    background: rgb(4 6 9 / 0.7);
+  }
+
+  .body {
+    padding: var(--space-6) var(--space-5) calc(var(--space-6) + env(safe-area-inset-bottom));
+  }
+
+  .close {
+    position: absolute;
+    top: var(--space-4);
+    right: var(--space-4);
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-button);
+    background: var(--surface-2);
+    color: var(--text);
+    cursor: pointer;
+  }
+
+  .close:hover {
+    border-color: var(--text-muted);
+  }
+
+  /* Only where scrollbars take no room, so the page doesn't jump sideways. */
+  @media (hover: none) {
+    :global(html:has(cert-vault dialog[open])) {
+      overflow: hidden;
+    }
+  }
+
+  @keyframes from-bottom {
+    from {
+      transform: translateY(100%);
+    }
+  }
+
+  @keyframes from-right {
+    from {
+      transform: translateX(100%);
+    }
+  }
+
+  @media (min-width: 900px) {
+    dialog {
+      inset: 0 0 0 auto;
+      width: 460px;
+      height: 100dvh;
+      max-height: none;
+      border-top: 0;
+      border-left: 1px solid var(--border);
+      border-radius: 0;
+    }
+
+    dialog[open] {
+      animation-name: from-right;
+    }
+
+    .body {
+      padding: var(--space-7) var(--space-6);
+    }
+  }
+</style>

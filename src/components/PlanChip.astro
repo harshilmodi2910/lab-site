@@ -1,0 +1,52 @@
+---
+import { Icon } from "astro-icon/components";
+import type { Cert } from "../lib/cert-schema";
+import { PLANS } from "../lib/certs";
+
+interface Props {
+  plan: Cert["plan"];
+}
+const { plan } = Astro.props;
+const { label, icon } = PLANS[plan];
+---
+
+<span class="chip" data-plan={plan}>
+  {icon ? <Icon name={icon} size={14} aria-hidden="true" /> : <i />}
+  {label}
+</span>
+
+<style>
+  .chip {
+    --plan: var(--text-muted); /* optional and later */
+    border-color: color-mix(in srgb, var(--plan) 45%, transparent);
+    color: var(--text);
+  }
+
+  .chip[data-plan="held"] {
+    --plan: var(--signal);
+  }
+
+  .chip[data-plan="next"] {
+    --plan: var(--amber);
+  }
+
+  .chip[data-plan="consider"] {
+    --plan: var(--sky);
+  }
+
+  .chip:is([data-plan="much-later"], [data-plan="skip"]) {
+    border-color: var(--border);
+    color: var(--text-muted);
+  }
+
+  .chip :global(svg) {
+    color: var(--plan);
+  }
+
+  i {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--plan);
+  }
+</style>

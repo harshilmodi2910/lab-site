@@ -1,0 +1,112 @@
+---
+import type { Cert } from "../lib/cert-schema";
+import { PATH } from "../lib/certs";
+
+interface Props {
+  certs: Cert[];
+}
+const plans = new Map(Astro.props.certs.map((cert) => [cert.id, cert.plan]));
+---
+
+<ol>
+  {
+    PATH.map(({ when, note, certs }, i) => (
+      <li class:list={{ now: i === 0 }}>
+        <h3>{when}</h3>
+        <p class="muted">{note}</p>
+        <ul class="chip-list">
+          {certs.map(({ id, label }) => (
+            <li><a class:list={["chip", { held: plans.get(id) === "held" }]} href={`#${id}`}>{label}</a></li>
+          ))}
+        </ul>
+      </li>
+    ))
+  }
+</ol>
+
+<style>
+  ol {
+    display: grid;
+    padding: 0;
+    list-style: none;
+  }
+
+  /* A line runs through the steps, with a hexagon on each. */
+  ol > li {
+    position: relative;
+    display: grid;
+    align-content: start;
+    gap: var(--space-2);
+    padding: 0 0 var(--space-6) var(--space-6);
+    border-left: 1px solid var(--border);
+  }
+
+  ol > li:last-child {
+    padding-bottom: 0;
+    border-color: transparent;
+  }
+
+  ol > li::before {
+    content: "";
+    position: absolute;
+    top: 3px;
+    left: -8px;
+    width: 15px;
+    height: 17px;
+    background: var(--text-muted);
+    clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+  }
+
+  ol > .now::before {
+    background: var(--amber);
+  }
+
+  h3 {
+    font-size: var(--text-16);
+    line-height: 1.45;
+  }
+
+  p {
+    font-size: var(--text-14);
+    line-height: 1.45;
+  }
+
+  .chip-list {
+    margin-top: var(--space-1);
+  }
+
+  .chip {
+    min-height: 40px;
+    color: var(--text);
+    text-decoration: none;
+  }
+
+  .chip:hover {
+    border-color: var(--text-muted);
+  }
+
+  .held {
+    border-color: var(--signal);
+  }
+
+  @media (min-width: 900px) {
+    ol {
+      grid-template-columns: repeat(5, 1fr);
+    }
+
+    ol > li {
+      padding: var(--space-5) var(--space-5) 0 0;
+      border: 0;
+      border-top: 1px solid var(--border);
+    }
+
+    ol > li:last-child {
+      border-color: var(--border);
+    }
+
+    ol > li::before {
+      top: -9px;
+      left: 0;
+    }
+  }
+</style>

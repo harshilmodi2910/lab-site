@@ -104,6 +104,19 @@ usernames and IP addresses first.
 
 The full list of fields and rules is in `src/lib/project-schema.ts`.
 
+## Add or update a certification
+
+Each cert is one file in `src/content/certs`. Copy an existing one, change the `id`
+and fill in the rest. The allowed values are in `src/lib/cert-schema.ts`.
+
+- **When you pass one**, set `plan: held` and add `earnedDate`. Add `expiresDate` if it
+  expires, and `verifyUrl` for the Verify button. Your next visit celebrates it.
+- **Write `TODO`** for `earnedDate`, `expiresDate` or `verifyUrl` if you don't have it yet.
+  The page then says it's still to add.
+- **Only use `demandCount`** with a real CyberSeek number.
+- **A new issuer** needs one line in `src/components/IssuerBadge.astro`.
+- **The order under "My path"** is at the top of `src/lib/certs.ts`.
+
 ## Change the roadmap phases
 
 The roadmap page groups projects into phases. Their names, descriptions and the

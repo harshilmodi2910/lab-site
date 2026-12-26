@@ -8,10 +8,10 @@ const { pathname } = Astro.url;
 
 <nav aria-label="Main" transition:name="tab-bar">
   {
-    NAV.map(({ label, href, icon }) => (
+    NAV.map(({ label, href, icon, count }) => (
       <a href={href} aria-current={isCurrent(href, pathname) ? "page" : undefined}>
         <Icon name={icon} size={20} aria-hidden="true" />
-        {label}
+        <span>{label}{count !== undefined && <span class="count"> {count}<span class="sr-only"> held</span></span>}</span>
         {isCurrent(href, pathname) && <i class="here" />}
       </a>
     ))
@@ -62,6 +62,10 @@ const { pathname } = Astro.url;
 
   a[aria-current] {
     color: var(--text);
+  }
+
+  .count {
+    color: var(--signal);
   }
 
   /* The line above the current tab. It has a name, so it glides when the page changes. */
