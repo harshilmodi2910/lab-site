@@ -52,12 +52,6 @@ const capstones = projects.filter((project) => project.tier === "capstone").leng
                       class:list={{ current, capstone }}
                       data-stop={number}
                       data-phase={p}
-                      data-phase-title={phase.title}
-                      data-steps={JSON.stringify(project.steps)}
-                      data-id={project.id}
-                      data-after={(project.buildsOn ?? []).join(" ")}
-                      data-title={project.title.replace(/ \(.*\)$/, "")}
-                      data-hours={project.hoursEstimate}
                       data-status={project.status}
                       aria-current={current ? "step" : undefined}
                     >
@@ -251,6 +245,20 @@ const capstones = projects.filter((project) => project.tier === "capstone").leng
     .capstone h3,
     .current h3 {
       font-size: var(--text-20);
+    }
+  }
+
+  /* Below that, the world's window comes first and stays at the top. */
+  @media (max-width: 999.98px) {
+    .page {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .page :global(roadmap-model) {
+      order: -1;
+      margin-top: calc(-1 * var(--main-top));
+      margin-bottom: var(--space-6);
     }
   }
 

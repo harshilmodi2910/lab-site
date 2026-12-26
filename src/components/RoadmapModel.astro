@@ -1,6 +1,5 @@
 ---
-// Holds the 3D model and ties it to the list of stops: scrolling the list moves the
-// camera. The model repeats what the list says, so it's hidden from screen readers.
+// Ties the 3D world to the list of stops: scrolling the list moves the camera along the path.
 import { Icon } from "astro-icon/components";
 import type { Phase } from "../lib/roadmap";
 
@@ -12,7 +11,6 @@ const total = phases.reduce((sum, phase) => sum + phase.stops.length, 0);
 ---
 
 <roadmap-model>
-  <div class="stage" aria-hidden="true"></div>
   <nav aria-label="Phases">
     <p class="place" aria-hidden="true"><span class="count">1</span> of {total}</p>
     <ul>
@@ -29,8 +27,8 @@ const total = phases.reduce((sum, phase) => sum + phase.stops.length, 0);
 </roadmap-model>
 
 <script>
-  import type { ModelStop, createModel } from "../lib/model";
-  import { PROGRESS_EVENT, type Step, isStepDone } from "../lib/progress";
+  import type { World, WorldStop } from "../lib/world";
+  import { PICK_EVENT, loadWorld } from "../lib/world-loader";
 
   const TOUR_STOP = 4200; // milliseconds at each stop
 
@@ -39,7 +37,7 @@ const total = phases.reduce((sum, phase) => sum + phase.stops.length, 0);
 
   class RoadmapModel extends HTMLElement {
     private events = new AbortController();
-    private model?: ReturnType<typeof createModel>;
+    private world?: World;
     private stops: HTMLElement[] = [];
     private list!: HTMLElement;
     private sizes?: ResizeObserver;
@@ -78,8 +76,12 @@ const total = phases.reduce((sum, phase) => sum + phase.stops.length, 0);
         const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
         if (step) this.go(Math.min(this.stops.length, Math.max(1, this.selected + step)));
       }, { signal });
-      addEventListener(PROGRESS_EVENT, this.updateSteps, { signal });
-      addEventListener("storage", this.updateSteps, { signal });
+      document.addEventListener(PICK_EVENT, (event) => {
+        const { number } = (event as CustomEvent<WorldStop>).detail;
+        if (!number) return;
+        event.preventDefault();
+        this.go(number);
+      }, { signal });
 
       this.follow();
       void this.build();
@@ -90,47 +92,17 @@ const total = phases.reduce((sum, phase) => sum + phase.stops.length, 0);
       this.stopTour();
       this.sizes?.disconnect();
       cancelAnimationFrame(this.frame);
-      this.model?.destroy();
-      this.model = undefined;
     }
 
-    // The 3D code is large, so it loads after the page is up.
     private async build() {
-      const { signal } = this.events;
-      try {
-        const { createModel } = await import("../lib/model");
-        if (signal.aborted) return;
-        const token = (name: string) => getComputedStyle(this).getPropertyValue(name).trim();
-        this.model = createModel(this.querySelector<HTMLElement>(".stage")!, {
-          stops: this.stops.map((stop): ModelStop => ({
-            id: stop.dataset.id!,
-            after: stop.dataset.after!.split(" "),
-            phaseTitle: stop.dataset.phaseTitle!,
-            steps: this.stepsOf(stop),
-            number: Number(stop.dataset.stop),
-            title: stop.dataset.title!,
-            phase: Number(stop.dataset.phase),
-            hours: Number(stop.dataset.hours),
-            capstone: stop.classList.contains("capstone"),
-            mission: stop.classList.contains("current"),
-            postponed: stop.dataset.status === "postponed",
-          })),
-          colors: { background: token("--bg"), text: token("--text"), done: token("--signal"), active: token("--amber") },
-          sharp: wide.matches,
-          still: still.matches,
-          onPick: (number) => this.go(number),
-        });
-      } catch (error) {
+      this.world = await loadWorld();
+      if (this.events.signal.aborted) return;
+      if (!this.world) {
         // No WebGL: the list still has everything, so the page falls back to that.
-        if (signal.aborted) return;
-        console.warn("The 3D view isn't available:", error);
         this.dataset.off = "";
         return;
       }
-      this.sizes = new ResizeObserver(() => {
-        this.model?.resize(wide.matches ? this.list.getBoundingClientRect().left : innerWidth);
-        this.follow();
-      });
+      this.sizes = new ResizeObserver(this.follow);
       this.sizes.observe(this);
       this.follow();
       this.dataset.ready = "";
@@ -154,13 +126,6 @@ const total = phases.reduce((sum, phase) => sum + phase.stops.length, 0);
         this.show(selected + 1, position);
       });
     };
-
-    private stepsOf(stop: HTMLElement): boolean[] {
-      const steps = JSON.parse(stop.dataset.steps!) as Step[];
-      return steps.map((step) => stop.dataset.status === "done" || isStepDone(stop.dataset.id!, step));
-    }
-
-    private updateSteps = () => this.stops.forEach((stop, i) => this.model?.setSteps(i + 1, this.stepsOf(stop)));
 
     private startTour() {
       this.querySelector(".tour")!.setAttribute("aria-pressed", "true");
@@ -188,7 +153,8 @@ const total = phases.reduce((sum, phase) => sum + phase.stops.length, 0);
       this.querySelector(".count")!.textContent = String(number);
       const phase = this.stops[number - 1].dataset.phase;
       this.querySelectorAll("[data-first]").forEach((link, i) => link.classList.toggle("on", String(i) === phase));
-      this.model?.moveTo(position, number);
+      const listStart = wide.matches ? this.list.getBoundingClientRect().left : innerWidth;
+      this.world?.show({ kind: "path", position, number, listStart });
     }
 
     /** Scrolls to where the reading line meets this stop. */
@@ -208,29 +174,16 @@ const total = phases.reduce((sum, phase) => sum + phase.stops.length, 0);
   roadmap-model {
     position: sticky;
     top: var(--header-height);
-    z-index: 2;
+    z-index: 3;
     display: block;
     height: 40dvh;
     min-height: 240px;
     margin-inline: calc(-1 * var(--gutter));
-    overflow: hidden;
-    border-bottom: 1px solid var(--border);
-    background: var(--bg);
+    pointer-events: none;
   }
 
   roadmap-model[data-off] {
     display: none;
-  }
-
-  .stage {
-    position: absolute;
-    inset: 0;
-    opacity: 0;
-    transition: opacity 900ms var(--ease);
-  }
-
-  [data-ready] .stage {
-    opacity: 1;
   }
 
   /* A shade behind the words, so they stay easy to read. */
@@ -240,41 +193,6 @@ const total = phases.reduce((sum, phase) => sum + phase.stops.length, 0);
     inset: 55% 0 0;
     background: linear-gradient(transparent, rgb(7 10 15 / 0.9));
     pointer-events: none;
-  }
-
-  .stage :global(canvas) {
-    display: block;
-    touch-action: pan-y; /* sideways drags turn the camera, up and down still scrolls */
-  }
-
-  .stage :global(.labels) {
-    position: absolute;
-    inset: 0;
-    overflow: hidden;
-    pointer-events: none;
-  }
-
-  .stage :global(.labels span) {
-    position: absolute;
-    top: 0;
-    left: 0;
-    color: var(--text-muted);
-    font-size: var(--text-14);
-    text-shadow:
-      0 0 6px var(--bg),
-      0 0 12px var(--bg);
-    white-space: nowrap;
-    opacity: 0;
-    transition: opacity 300ms var(--ease);
-  }
-
-  .stage :global(.labels .shown) {
-    opacity: 1;
-  }
-
-  .stage :global(.labels b) {
-    margin-right: 0.25em;
-    font-weight: 500;
   }
 
   nav {

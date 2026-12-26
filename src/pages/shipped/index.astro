@@ -11,7 +11,9 @@ const mission = getMission(await getProjects());
 ---
 
 <Base title="Shipped">
-  <PageHeading title="Shipped" lede="Finished, published and mine to talk about." />
+  <div class="scene scene--low" data-scene="phase:0">
+    <PageHeading title="Shipped" lede="Finished, published and mine to talk about." />
+  </div>
 
   {
     shipped.length > 0 && (

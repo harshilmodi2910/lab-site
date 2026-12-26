@@ -7,6 +7,7 @@ import uiFont from "@fontsource-variable/space-grotesk/files/space-grotesk-latin
 import monoFont from "@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2?url";
 import { ClientRouter } from "astro:transitions";
 import Header from "../components/Header.astro";
+import PlanWorld from "../components/PlanWorld.astro";
 import TabBar from "../components/TabBar.astro";
 
 interface Props {
@@ -33,9 +34,11 @@ const { title, description = "Private tracker for my security projects." } = Ast
     <link rel="preload" href={uiFont} as="font" type="font/woff2" crossorigin />
     <link rel="preload" href={monoFont} as="font" type="font/woff2" crossorigin />
     <ClientRouter />
+    <noscript><style is:inline>.flat { display: block !important; }</style></noscript>
   </head>
   <body>
     <a class="skip button button--primary" href="#main">Skip to content</a>
+    <PlanWorld />
     <Header />
     <main id="main" class="container" tabindex="-1">
       <slot />
@@ -45,10 +48,7 @@ const { title, description = "Private tracker for my security projects." } = Ast
 </html>
 
 <script>
-  import { setUpPageMotion } from "../lib/page-motion";
   import { setUpReveals } from "../lib/reveal";
-
-  setUpPageMotion();
 
   // Runs on the first load and after every page change.
   document.addEventListener("astro:page-load", setUpReveals);
@@ -56,8 +56,10 @@ const { title, description = "Private tracker for my security projects." } = Ast
 
 <style>
   main {
+    --main-top: var(--space-6);
     flex: 1;
-    padding-block: var(--space-6) var(--space-7);
+    padding-block: var(--main-top) var(--space-7);
+    view-transition-name: page;
   }
 
   main:focus {
@@ -77,7 +79,8 @@ const { title, description = "Private tracker for my security projects." } = Ast
 
   @media (min-width: 640px) {
     main {
-      padding-block: var(--space-7) var(--space-8);
+      --main-top: var(--space-7);
+      padding-bottom: var(--space-8);
     }
   }
 </style>

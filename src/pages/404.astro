@@ -4,7 +4,7 @@ import Base from "../layouts/Base.astro";
 ---
 
 <Base title="Signal lost">
-  <div class="lost">
+  <div class="lost" data-scene="all">
     {/* A signal trace that drops out into a dashed flat line. */}
     <svg viewBox="0 0 480 96" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <path class="live" d="M4 48h56l10-20 14 44 14-62 16 72 12-34h42l8-14 12 28 10-14h40" />
@@ -65,5 +65,10 @@ import Base from "../layouts/Base.astro";
     h1 {
       font-size: var(--text-56);
     }
+  }
+
+  /* The towers pass behind these words. */
+  .lost p {
+    color: var(--text);
   }
 </style>

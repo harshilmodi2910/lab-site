@@ -2,7 +2,6 @@
 import Activity from "../components/Activity.astro";
 import ExportProgress from "../components/ExportProgress.astro";
 import MissionCard from "../components/MissionCard.astro";
-import PageHeading from "../components/PageHeading.astro";
 import ProjectCard from "../components/ProjectCard.astro";
 import SkillTree from "../components/SkillTree.astro";
 import Skyline from "../components/Skyline.astro";
@@ -18,9 +17,9 @@ const recent = [...projects]
 ---
 
 <Base title="Dashboard">
-  <PageHeading title="Mission Control" lede="What I'm building now, and what comes next." />
+  <h1 class="sr-only">Mission Control</h1>
 
-  <div class="dashboard">
+  <div class="scene" data-scene={mission ? `tower:${mission.id}` : "all"}>
       {
         mission ? (
           <MissionCard project={mission} />
@@ -31,8 +30,13 @@ const recent = [...projects]
           </section>
         )
       }
-    <Skyline projects={projects} />
+  </div>
 
+  <div class="scene plan" data-scene="all">
+    <Skyline projects={projects} />
+  </div>
+
+  <div class="dashboard">
     <SkillTree projects={projects} />
 
     <section aria-labelledby="recent-title">
@@ -48,7 +52,26 @@ const recent = [...projects]
 </Base>
 
 <style>
+  .plan {
+    justify-content: flex-start;
+    min-height: 125svh;
+    margin-top: 0;
+    padding-block: 18svh 0;
+  }
+
+  @media (max-width: 899.98px) {
+    .plan {
+      min-height: 110svh;
+      padding-top: 6svh;
+    }
+
+    .plan::before {
+      background: linear-gradient(rgb(7 10 15 / 0.75) 50%, transparent 70%);
+    }
+  }
+
   .dashboard {
+    margin-top: var(--space-8);
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-8);
@@ -68,10 +91,7 @@ const recent = [...projects]
   }
 
   .finished {
-    padding: var(--space-6);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-card);
-    background: var(--surface-1);
+    padding-block: var(--space-6);
   }
 
   @media (min-width: 1000px) {

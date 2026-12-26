@@ -12,7 +12,7 @@ const [cover] = await getScreenshots(project.slug);
 const [lesson] = written(project.learned);
 ---
 
-<article transition:name={`project-${project.slug}`}>
+<article>
   <div class="preview" aria-hidden="true">
     {
       cover ? (

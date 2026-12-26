@@ -24,11 +24,23 @@ const about = (project: Project) =>
 
 <sky-line data-hint={hint}>
   <section aria-labelledby="progress-title">
-    <div class="top">
-      <h2 id="progress-title">Progress</h2>
-      <p><strong>{done}</strong> of {projects.length} projects done</p>
-      <p><strong>{hoursLeft(projects)}</strong> hours left</p>
-    </div>
+    <h2 id="progress-title">{hoursLeft(projects)} hours to go</h2>
+    <p class="lede">{done} of {projects.length} projects done. Each tower is a project, as tall as the hours it takes.</p>
+
+    <ol class="phases">
+      {
+        phases.map(({ id, title, stops }, i) => (
+          <li>
+            <a href={`/roadmap/#${id}`} data-look={`phase:${i + 1}`}>
+              <span>{title}</span>
+              <span class="muted">{stops.filter((stop) => isDone(stop.project)).length} of {stops.length}</span>
+            </a>
+          </li>
+        ))
+      }
+    </ol>
+
+    <div class="flat">
 
     <div class="groups">
       {
@@ -51,6 +63,7 @@ const about = (project: Project) =>
     </div>
 
     <p class="caption muted" aria-hidden="true">{hint}</p>
+    </div>
   </section>
 </sky-line>
 
@@ -77,26 +90,43 @@ const about = (project: Project) =>
     display: block;
   }
 
-  .top {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: var(--space-1) var(--space-6);
-    color: var(--text-muted);
-  }
-
-  .top h2 {
-    flex: 1 0 100%;
-    color: var(--text);
-    font-size: var(--text-28);
-    letter-spacing: -0.02em;
-  }
-
-  strong {
-    color: var(--text);
-    font-size: var(--text-28);
+  h2 {
+    font-size: clamp(2.75rem, 1.4rem + 5vw, 5.5rem);
     font-weight: 500;
-    letter-spacing: -0.02em;
+    line-height: 1;
+    letter-spacing: -0.05em;
+  }
+
+  .lede {
+    max-width: 34ch;
+    margin-top: var(--space-4);
+    font-size: var(--text-20);
+    line-height: 1.45;
+  }
+
+  .phases {
+    display: grid;
+    max-width: 320px;
+    margin-top: var(--space-6);
+    padding: 0;
+    list-style: none;
+  }
+
+  /* Pointing at one moves the camera to it. */
+  .phases a {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+    min-height: 44px;
+    height: auto;
+    border-radius: 0;
+    text-decoration: none;
+    transition: transform 400ms var(--ease);
+  }
+
+  .phases a:is(:hover, :focus-visible) {
+    transform: translateX(10px);
   }
 
   .groups {
@@ -112,7 +142,7 @@ const about = (project: Project) =>
     min-width: min(100%, max(calc(var(--count) * 34px), 8.5rem));
   }
 
-  ul {
+  .groups ul {
     display: flex;
     align-items: flex-end;
     height: 96px;
@@ -122,13 +152,13 @@ const about = (project: Project) =>
     list-style: none;
   }
 
-  li {
+  .groups li {
     flex: 0 1 42px;
     min-width: 0;
   }
 
   /* The whole column can be pointed at, not only the tower. */
-  a {
+  .groups a {
     display: flex;
     align-items: flex-end;
     height: 96px;
@@ -153,12 +183,6 @@ const about = (project: Project) =>
   .caption {
     min-height: 1.6em;
     margin-top: var(--space-5);
-  }
-
-  @media (min-width: 640px) {
-    .top h2 {
-      flex: 1;
-    }
   }
 
   @media (min-width: 1200px) {

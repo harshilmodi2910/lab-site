@@ -1,0 +1,231 @@
+---
+// The 3D world behind every page. It stays in place when the page changes, so the camera
+// can fly from one page's subject to the next. A page picks its shots with data-scene:
+// "tower:LAB-06", "phase:2" or "all". It repeats what the pages say, so screen readers skip it.
+import { getMission, getProjects } from "../lib/projects";
+import { getPhases } from "../lib/roadmap";
+import type { StopData } from "../lib/world-loader";
+import type { Project } from "../lib/project-schema";
+
+const projects = await getProjects();
+const mission = getMission(projects);
+const describe = (project: Project, number: number, phase: number, phaseTitle: string): StopData => ({
+  id: project.id,
+  slug: project.slug,
+  number,
+  title: project.title.replace(/ \(.*\)$/, ""),
+  phase,
+  phaseTitle,
+  steps: project.steps,
+  finished: project.status === "done",
+  hours: project.hoursEstimate,
+  after: project.buildsOn ?? [],
+  capstone: project.tier === "capstone",
+  mission: project === mission,
+  postponed: project.status === "postponed",
+});
+const earlier = projects.filter((project) => project.tier === "shipped-earlier");
+const phases = getPhases(projects.filter((project) => project.tier !== "shipped-earlier"));
+const stops = [
+  ...earlier.map((project) => describe(project, 0, 0, "Shipped earlier")),
+  ...phases.flatMap(({ title, stops }, p) => stops.map(({ project, number }) => describe(project, number, p + 1, title))),
+];
+---
+
+<plan-world transition:persist="plan-world" aria-hidden="true">
+  <div class="stage"></div>
+  <div class="shade"></div>
+  <script type="application/json" class="data" set:html={JSON.stringify(stops).replace(/</g, "\\u003c")} />
+</plan-world>
+
+<script>
+  import { navigate } from "astro:transitions/client";
+  import { PROGRESS_EVENT } from "../lib/progress";
+  import type { Shot, WorldStop } from "../lib/world";
+  import { HOVER_EVENT, PICK_EVENT, loadWorld, refreshSteps } from "../lib/world-loader";
+
+  const shotOf = (scene: string, high = false): Shot => {
+    const [kind, value] = scene.split(":");
+    if (kind === "tower") return { kind, id: value };
+    if (kind === "phase") return { kind, phase: Number(value), high };
+    return { kind: "all", high };
+  };
+
+  let frame = 0;
+  let pointedAt: string | undefined; // a phase link that's being pointed at
+
+  async function update() {
+    const world = await loadWorld();
+    const shade = document.querySelector<HTMLElement>("plan-world .shade")!;
+    if (document.querySelector("roadmap-model")) {
+      // The roadmap moves the camera itself.
+      shade.style.opacity = "0";
+      world?.setVisible(true);
+      return;
+    }
+    const scenes = [...document.querySelectorAll<HTMLElement>("[data-scene]")];
+    const boxes = scenes.map((scene) => scene.getBoundingClientRect());
+    const current = Math.max(0, boxes.findLastIndex((box) => box.top < innerHeight * 0.5));
+
+    // Once the last scene scrolls away, the page itself takes over.
+    const last = boxes.at(-1);
+    const left = last ? (last.bottom - innerHeight * 0.12) / (Math.min(last.height, innerHeight) * 0.7) : 0.45;
+    const covered = 1 - Math.min(1, Math.max(0, left));
+    shade.style.opacity = covered.toFixed(3);
+    world?.setVisible(covered < 1);
+    if (covered < 1) world?.show(shotOf(pointedAt ?? scenes[current]?.dataset.scene ?? "all", scenes[current]?.classList.contains("scene--low")));
+  }
+
+  const queue = () => {
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(() => void update());
+  };
+
+  class PlanWorld extends HTMLElement {
+    private started = false;
+
+    // Runs again after every page change, because the element moves to the new page.
+    connectedCallback() {
+      if (this.started) return;
+      this.started = true;
+      addEventListener("scroll", queue, { passive: true });
+      addEventListener("resize", queue, { passive: true });
+      document.addEventListener("astro:after-swap", () => {
+        pointedAt = undefined;
+        document.documentElement.style.cursor = "";
+        queue();
+      });
+      addEventListener(PROGRESS_EVENT, () => void refreshSteps());
+      addEventListener("storage", () => void refreshSteps());
+
+      // Pointing at a phase's name moves the camera to it.
+      for (const [type, on] of [["pointerover", true], ["focusin", true], ["pointerout", false], ["focusout", false]] as const) {
+        document.addEventListener(type, (event) => {
+          const link = (event.target as Element).closest?.<HTMLElement>("[data-look]");
+          if (!link) return;
+          pointedAt = on ? link.dataset.look : undefined;
+          setTimeout(queue, 90);
+        });
+      }
+      document.addEventListener(HOVER_EVENT, (event) => {
+        document.documentElement.style.cursor = (event as CustomEvent<WorldStop | undefined>).detail ? "pointer" : "";
+      });
+      document.addEventListener(PICK_EVENT, (event) => {
+        // The roadmap cancels this, and scrolls to the project's place in the list.
+        setTimeout(() => {
+          if (!event.defaultPrevented) void navigate(`/projects/${(event as CustomEvent<WorldStop>).detail.slug}/`);
+        });
+      });
+      queue();
+    }
+  }
+
+  if (!customElements.get("plan-world")) customElements.define("plan-world", PlanWorld);
+</script>
+
+<style is:global>
+  plan-world {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    display: block;
+    overflow: hidden;
+    background: var(--bg);
+    view-transition-name: plan-world;
+  }
+
+  plan-world .stage,
+  plan-world .shade {
+    position: absolute;
+    inset: 0;
+  }
+
+  plan-world .stage {
+    opacity: 0;
+    transition: opacity 1400ms ease-out;
+  }
+
+  plan-world[data-state="on"] .stage {
+    opacity: 1;
+  }
+
+  /* A lens falls off toward its edges. */
+  plan-world .stage::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(120% 95% at 55% 45%, transparent 55%, rgb(4 6 9 / 0.75));
+    pointer-events: none;
+  }
+
+  plan-world .shade {
+    background: var(--bg);
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  plan-world canvas {
+    display: block;
+    touch-action: pan-y; /* sideways drags turn the camera, up and down still scrolls */
+  }
+
+  plan-world .labels {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  plan-world .labels span {
+    position: absolute;
+    top: 0;
+    left: 0;
+    color: var(--text);
+    font-size: var(--text-14);
+    text-shadow:
+      0 0 6px var(--bg),
+      0 0 12px var(--bg);
+    white-space: nowrap;
+    opacity: 0;
+    transition: opacity 300ms var(--ease);
+  }
+
+  plan-world .labels .shown {
+    opacity: 1;
+  }
+
+  plan-world .labels b {
+    margin-right: 0.25em;
+    font-weight: 500;
+  }
+
+  .grabbing,
+  .grabbing * {
+    cursor: grabbing !important;
+    user-select: none;
+  }
+
+  /* Flat drawings that stand in for the world where there's no WebGL. */
+  .flat {
+    display: none;
+  }
+
+  body:has(plan-world[data-state="off"]) .flat {
+    display: block;
+  }
+
+  /* On phones the roadmap shows the world in a window above its list. */
+  @media (max-width: 999.98px) {
+    body:has(roadmap-model) plan-world {
+      inset: var(--header-height) 0 auto;
+      z-index: 2;
+      height: max(40dvh, 240px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    body:has(roadmap-model) plan-world[data-state="off"] {
+      display: none;
+    }
+  }
+</style>

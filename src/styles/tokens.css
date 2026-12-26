@@ -14,7 +14,7 @@
   /* Signals: each one has a fixed meaning */
   --signal: #5ef2c2; /* done */
   --signal-dim: #5ef2c233;
-  --amber: #ffb547; /* in progress */
+  --amber: #f0906a; /* in progress */
   --sky: #6cb8ff; /* planned */
   --rose: #ff6b8a; /* blocked */
   --violet: #a78bfa; /* AI security tag only */

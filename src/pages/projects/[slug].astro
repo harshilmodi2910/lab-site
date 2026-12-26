@@ -82,7 +82,7 @@ const section = (id: string) => sections.find((item) => item.id === id);
 ---
 
 <Base title={`${project.id} ${project.title}`} description={project.whyItMatters}>
-  <header class="hero" data-status={project.status}>
+  <header class="hero scene" data-scene={`tower:${project.id}`} data-status={project.status}>
     <div class="masthead">
       <div class="headline">
         <div class="line">
@@ -94,7 +94,7 @@ const section = (id: string) => sections.find((item) => item.id === id);
           {project.tags.map((tag) => <li class="chip" data-tag={tag}>{tag}</li>)}
         </ul>
       </div>
-      <div class="tower"><PlateStack project={project} open /></div>
+      <div class="tower flat"><PlateStack project={project} open /></div>
     </div>
     <dl class="readout">
       <div><dt>Tier</dt><dd>{TIER_LABELS[project.tier]}</dd></div>
@@ -302,8 +302,14 @@ const section = (id: string) => sections.find((item) => item.id === id);
 
 <style>
   .hero {
-    display: grid;
-    gap: var(--space-6);
+    gap: var(--space-5);
+  }
+
+  /* The world shows the tower on the right. */
+  @media (min-width: 900px) {
+    .hero > :global(*) {
+      max-width: 58%;
+    }
   }
 
   .masthead {
@@ -329,8 +335,6 @@ const section = (id: string) => sections.find((item) => item.id === id);
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: var(--space-4);
-    padding-block: var(--space-4);
-    border-block: 1px solid var(--border);
   }
 
   .readout dt {
@@ -620,7 +624,9 @@ const section = (id: string) => sections.find((item) => item.id === id);
 
   @media (min-width: 900px) {
     h1 {
-      font-size: clamp(3rem, 1.5rem + 3vw, 4.5rem);
+      font-size: clamp(3rem, 1.2rem + 4vw, 5.25rem);
+      line-height: 0.98;
+      letter-spacing: -0.045em;
     }
 
     .brief {

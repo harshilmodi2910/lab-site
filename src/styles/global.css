@@ -25,16 +25,6 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* One soft light from above, like the lamp over the roadmap model. Fixed, so it doesn't scroll. */
-body::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background: radial-gradient(90rem 44rem at 50% -14rem, #1a222d, transparent 72%);
-}
-
 h1,
 h2,
 h3 {
@@ -225,39 +215,85 @@ a:focus-visible plate-stack {
   display: none !important;
 }
 
-/* Page changes: the old page fades out, then the new one rises into place. */
+/* Page changes: the words cut away and new ones rise into place, while the camera in the
+   world behind them flies on without a break. */
 ::view-transition-group(*) {
   animation-duration: 480ms;
   animation-timing-function: var(--ease);
 }
 
-::view-transition-old(root) {
-  animation: page-out 140ms ease-out both;
+::view-transition-group(plan-world),
+::view-transition-group(page),
+::view-transition-old(root),
+::view-transition-new(root),
+::view-transition-new(plan-world) {
+  animation: none;
 }
 
-::view-transition-new(root) {
-  animation: page-in 420ms var(--ease) 80ms both;
+::view-transition-old(plan-world),
+::view-transition-old(page) {
+  display: none;
 }
 
-@keyframes page-out {
-  to {
-    opacity: 0;
-  }
+::view-transition-new(page) {
+  animation: page-in 700ms var(--ease) both;
 }
 
 @keyframes page-in {
   from {
     opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(18px);
   }
 }
 
-/* A project's tower travels between pages. See src/lib/page-motion.ts. */
-::view-transition-old(tower),
-::view-transition-new(tower) {
-  height: 100%;
-  object-fit: contain;
-  object-position: bottom;
+/* A part of a page that the world shows through. The first one fills the window. */
+.scene {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-height: calc(100svh - var(--header-height) - var(--tabbar-height));
+  margin-top: calc(-1 * var(--main-top));
+  position: relative;
+  isolation: isolate;
+  padding-block: var(--space-6);
+}
+
+/* Quiet ground behind the words */
+.scene::before {
+  content: "";
+  position: absolute;
+  inset: 0 calc(-1 * var(--gutter));
+  z-index: -1;
+  background: linear-gradient(transparent 38%, rgb(7 10 15 / 0.88) 62%);
+  pointer-events: none;
+}
+
+@media (min-width: 900px) {
+  .scene::before {
+    inset: 0 auto 0 calc(50% - 50vw);
+    width: 62vw;
+    background: linear-gradient(90deg, rgb(7 10 15 / 0.8), transparent);
+  }
+}
+
+.scene--low {
+  min-height: 46svh;
+}
+
+.scene--low::before {
+  mask: linear-gradient(#000 55%, transparent);
+}
+
+@media (max-width: 899.98px) {
+  /* The tower stands in the top half, so long text starts below it. */
+  .scene:not(.scene--low) {
+    padding-top: 48svh;
+  }
+
+  .scene--low::before {
+    background: linear-gradient(transparent 30%, rgb(7 10 15 / 0.92) 58%);
+    mask: linear-gradient(#000 85%, transparent);
+  }
 }
 
 /* The header and tab bar stay put, and the marker for the current page glides over them. */

@@ -37,7 +37,7 @@ const missing = [
 ---
 
 <Base title={`Shipped: ${project.title}`} description={project.objective}>
-  <header class="hero" transition:name={`project-${project.slug}`}>
+  <header class="hero scene" data-scene={`tower:${project.id}`}>
     <div class="line">
       <span class="mono id">{project.id}</span>
       <StatusChip project={project} />
@@ -141,10 +141,7 @@ const missing = [
 
 <style>
   .hero {
-    display: grid;
     gap: var(--space-5);
-    padding-bottom: var(--space-6);
-    border-bottom: 1px solid var(--border);
   }
 
   .line,
@@ -164,7 +161,7 @@ const missing = [
   }
 
   .objective {
-    max-width: 60ch;
+    max-width: 44ch;
     font-size: var(--text-20);
     line-height: 1.5;
   }
