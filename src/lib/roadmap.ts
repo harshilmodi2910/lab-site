@@ -1,35 +1,29 @@
 // Groups the roadmap into phases.
-import type { SceneName } from "./city-landmarks";
 import type { Project } from "./project-schema";
 
 // Each phase runs up to and including its `until` project. The last one takes the rest.
-// `scene` picks its landmark in the 3D city: radar, cloud, shield, mind or hive.
-const PHASES: { title: string; blurb: string; scene: SceneName; until?: string }[] = [
+const PHASES: { title: string; blurb: string; until?: string }[] = [
   {
     title: "Build the detection lab",
     blurb: "Set up a safe lab, attack it, and learn to catch those attacks in Wazuh and Suricata.",
-    scene: "radar",
     until: "CAP-01",
   },
   {
     title: "Audit and cloud",
     blurb: "Find and fix weaknesses, take the same skills to AWS, then run a full NIST CSF 2.0 assessment.",
-    scene: "cloud",
     until: "CAP-05",
   },
   {
     title: "Identity and Zero Trust",
     blurb: "Segment the network, lock down sign-ins, and score the result against CISA's model.",
-    scene: "shield",
     until: "CAP-06",
   },
   {
     title: "AI security",
     blurb: "Attack a language model, assess its risks, then put one to work on alert triage.",
-    scene: "mind",
     until: "CAP-04",
   },
-  { title: "Extra labs", blurb: "More practice for when the main route is finished.", scene: "hive" },
+  { title: "Extra labs", blurb: "More practice for when the main route is finished." },
 ];
 
 export interface Stop {
@@ -41,7 +35,6 @@ export interface Phase {
   id: string;
   title: string;
   blurb: string;
-  scene: SceneName;
   stops: Stop[];
   hoursLeft: number;
 }
@@ -55,11 +48,11 @@ export const hoursLeft = (projects: Project[]): number =>
 export function getPhases(projects: Project[]): Phase[] {
   const stops = projects.map((project, i): Stop => ({ project, number: i + 1 }));
   let start = 0;
-  return PHASES.map(({ title, blurb, scene, until }, i) => {
+  return PHASES.map(({ title, blurb, until }, i) => {
     const end = until ? stops.findIndex(({ project }) => project.id === until) + 1 : stops.length;
     if (until && end <= start) throw new Error(`Roadmap phase "${title}" can't end at ${until}. Check src/lib/roadmap.ts`);
     const group = stops.slice(start, end);
     start = end;
-    return { id: `phase-${i + 1}`, title, blurb, scene, stops: group, hoursLeft: hoursLeft(group.map((stop) => stop.project)) };
+    return { id: `phase-${i + 1}`, title, blurb, stops: group, hoursLeft: hoursLeft(group.map((stop) => stop.project)) };
   }).filter((phase) => phase.stops.length > 0);
 }

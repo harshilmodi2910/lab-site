@@ -1,6 +1,6 @@
 ---
-// Holds the 3D city and ties it to the list of stops: scrolling the list flies the
-// camera. The city repeats what the list says, so it's hidden from screen readers.
+// Holds the 3D model and ties it to the list of stops: scrolling the list moves the
+// camera. The model repeats what the list says, so it's hidden from screen readers.
 import { Icon } from "astro-icon/components";
 import type { Phase } from "../lib/roadmap";
 
@@ -11,7 +11,7 @@ const { phases } = Astro.props;
 const total = phases.reduce((sum, phase) => sum + phase.stops.length, 0);
 ---
 
-<route-city>
+<roadmap-model>
   <div class="stage" aria-hidden="true"></div>
   <nav aria-label="Phases">
     <p class="place" aria-hidden="true"><span class="count">1</span> of {total}</p>
@@ -20,25 +20,16 @@ const total = phases.reduce((sum, phase) => sum + phase.stops.length, 0);
         <li><a href={`#${id}`} data-first={stops[0].number} class:list={{ on: i === 0 }}>{title}</a></li>
       ))}
     </ul>
-    <div class="controls">
     <button type="button" class="tour" aria-pressed="false" aria-label="Play the tour">
       <span class="play"><Icon name="lucide:play" size={16} aria-hidden="true" /></span>
       <span class="pause"><Icon name="lucide:pause" size={16} aria-hidden="true" /></span>
       <span class="word">Play the tour</span>
     </button>
-    <button type="button" class="sound" aria-pressed="false" aria-label="Sound" title="Rain and thunder">
-      <span class="play"><Icon name="lucide:volume-x" size={18} aria-hidden="true" /></span>
-      <span class="pause"><Icon name="lucide:volume-2" size={18} aria-hidden="true" /></span>
-    </button>
-    </div>
-    <p class="tip">Drag to look around. Arrow keys change stop.</p>
   </nav>
-</route-city>
+</roadmap-model>
 
 <script>
-  import type { CityStop, createCity } from "../lib/city";
-  import type { SceneName } from "../lib/city-landmarks";
-  import { createRain } from "../lib/city-sound";
+  import type { ModelStop, createModel } from "../lib/model";
   import { PROGRESS_EVENT, type Step, isStepDone } from "../lib/progress";
 
   const TOUR_STOP = 4200; // milliseconds at each stop
@@ -46,22 +37,14 @@ const total = phases.reduce((sum, phase) => sum + phase.stops.length, 0);
   const wide = matchMedia("(min-width: 1000px)");
   const still = matchMedia("(prefers-reduced-motion: reduce)");
 
-  /** The drawing inside an icon. Repeated icons only point to the first copy on the page. */
-  function iconShapes(svg: Element | null): string {
-    const link = svg?.querySelector("use")?.getAttribute("href");
-    const source = link ? document.getElementById(link.slice(1)) : svg;
-    return source?.innerHTML ?? "";
-  }
-
-  class RouteCity extends HTMLElement {
+  class RoadmapModel extends HTMLElement {
     private events = new AbortController();
-    private city?: ReturnType<typeof createCity>;
+    private model?: ReturnType<typeof createModel>;
     private stops: HTMLElement[] = [];
     private list!: HTMLElement;
     private sizes?: ResizeObserver;
     private frame = 0;
     private tour = 0;
-    private rain?: ReturnType<typeof createRain>;
     private selected = 1;
 
     connectedCallback() {
@@ -84,18 +67,10 @@ const total = phases.reduce((sum, phase) => sum + phase.stops.length, 0);
       }, { signal });
 
       this.querySelector(".tour")!.addEventListener("click", () => (this.tour ? this.stopTour() : this.startTour()), { signal });
-      // Sound starts off, and only ever starts from this button.
-      const sound = this.querySelector(".sound")!;
-      sound.addEventListener("click", () => {
-        const on = sound.getAttribute("aria-pressed") === "false";
-        sound.setAttribute("aria-pressed", String(on));
-        this.rain ??= createRain();
-        this.rain.setOn(on);
-      }, { signal });
       // Any scrolling, tapping or typing of your own takes over from the tour.
       for (const type of ["wheel", "touchstart", "pointerdown", "keydown"] as const) {
         addEventListener(type, (event) => {
-          if (!(event.target as Element).closest?.(".controls")) this.stopTour();
+          if (!(event.target as Element).closest?.(".tour")) this.stopTour();
         }, { signal, passive: true });
       }
       addEventListener("keydown", (event) => {
@@ -115,42 +90,35 @@ const total = phases.reduce((sum, phase) => sum + phase.stops.length, 0);
       this.stopTour();
       this.sizes?.disconnect();
       cancelAnimationFrame(this.frame);
-      this.city?.destroy();
-      this.city = undefined;
-      this.rain?.destroy();
-      this.rain = undefined;
-      this.querySelector(".sound")?.setAttribute("aria-pressed", "false");
+      this.model?.destroy();
+      this.model = undefined;
     }
 
     // The 3D code is large, so it loads after the page is up.
     private async build() {
       const { signal } = this.events;
       try {
-        const { createCity } = await import("../lib/city");
+        const { createModel } = await import("../lib/model");
         if (signal.aborted) return;
         const token = (name: string) => getComputedStyle(this).getPropertyValue(name).trim();
-        this.city = createCity(this.querySelector<HTMLElement>(".stage")!, {
-          stops: this.stops.map((stop): CityStop => ({
+        this.model = createModel(this.querySelector<HTMLElement>(".stage")!, {
+          stops: this.stops.map((stop): ModelStop => ({
             id: stop.dataset.id!,
             after: stop.dataset.after!.split(" "),
-            scene: stop.dataset.scene as SceneName,
+            phaseTitle: stop.dataset.phaseTitle!,
             steps: this.stepsOf(stop),
-            icon: iconShapes(stop.querySelector(".tile svg")),
             number: Number(stop.dataset.stop),
             title: stop.dataset.title!,
             phase: Number(stop.dataset.phase),
             hours: Number(stop.dataset.hours),
             capstone: stop.classList.contains("capstone"),
             mission: stop.classList.contains("current"),
-            done: stop.dataset.status === "done",
             postponed: stop.dataset.status === "postponed",
-            color: getComputedStyle(stop).getPropertyValue("--status").trim(),
           })),
-          colors: { surface: token("--surface-2"), line: "#33445a", text: token("--text"), signal: token("--signal"), sky: token("--sky"), violet: token("--violet") },
-          quality: wide.matches ? 2 : 1,
+          colors: { background: token("--bg"), text: token("--text"), done: token("--signal"), active: token("--amber") },
+          sharp: wide.matches,
           still: still.matches,
           onPick: (number) => this.go(number),
-          onThunder: () => this.rain?.thunder(),
         });
       } catch (error) {
         // No WebGL: the list still has everything, so the page falls back to that.
@@ -160,8 +128,7 @@ const total = phases.reduce((sum, phase) => sum + phase.stops.length, 0);
         return;
       }
       this.sizes = new ResizeObserver(() => {
-        if (wide.matches) this.city?.resize(this.querySelector("nav")!.getBoundingClientRect().right, this.list.getBoundingClientRect().left);
-        else this.city?.resize(0, innerWidth);
+        this.model?.resize(wide.matches ? this.list.getBoundingClientRect().left : innerWidth);
         this.follow();
       });
       this.sizes.observe(this);
@@ -193,7 +160,7 @@ const total = phases.reduce((sum, phase) => sum + phase.stops.length, 0);
       return steps.map((step) => stop.dataset.status === "done" || isStepDone(stop.dataset.id!, step));
     }
 
-    private updateSteps = () => this.stops.forEach((stop, i) => this.city?.setSteps(i + 1, this.stepsOf(stop)));
+    private updateSteps = () => this.stops.forEach((stop, i) => this.model?.setSteps(i + 1, this.stepsOf(stop)));
 
     private startTour() {
       this.querySelector(".tour")!.setAttribute("aria-pressed", "true");
@@ -221,7 +188,7 @@ const total = phases.reduce((sum, phase) => sum + phase.stops.length, 0);
       this.querySelector(".count")!.textContent = String(number);
       const phase = this.stops[number - 1].dataset.phase;
       this.querySelectorAll("[data-first]").forEach((link, i) => link.classList.toggle("on", String(i) === phase));
-      this.city?.moveTo(position, number);
+      this.model?.moveTo(position, number);
     }
 
     /** Scrolls to where the reading line meets this stop. */
@@ -233,12 +200,12 @@ const total = phases.reduce((sum, phase) => sum + phase.stops.length, 0);
     }
   }
 
-  if (!customElements.get("route-city")) customElements.define("route-city", RouteCity);
+  if (!customElements.get("roadmap-model")) customElements.define("roadmap-model", RoadmapModel);
 </script>
 
 <style>
   /* Phones: a window at the top that stays put while the list scrolls under it. */
-  route-city {
+  roadmap-model {
     position: sticky;
     top: var(--header-height);
     z-index: 2;
@@ -247,11 +214,11 @@ const total = phases.reduce((sum, phase) => sum + phase.stops.length, 0);
     min-height: 240px;
     margin-inline: calc(-1 * var(--gutter));
     overflow: hidden;
-    border-block: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
     background: var(--bg);
   }
 
-  route-city[data-off] {
+  roadmap-model[data-off] {
     display: none;
   }
 
@@ -259,7 +226,7 @@ const total = phases.reduce((sum, phase) => sum + phase.stops.length, 0);
     position: absolute;
     inset: 0;
     opacity: 0;
-    transition: opacity 700ms var(--ease);
+    transition: opacity 900ms var(--ease);
   }
 
   [data-ready] .stage {
@@ -267,10 +234,10 @@ const total = phases.reduce((sum, phase) => sum + phase.stops.length, 0);
   }
 
   /* A shade behind the words, so they stay easy to read. */
-  route-city::after {
+  roadmap-model::after {
     content: "";
     position: absolute;
-    inset: 50% 0 0;
+    inset: 55% 0 0;
     background: linear-gradient(transparent, rgb(7 10 15 / 0.9));
     pointer-events: none;
   }
@@ -291,33 +258,29 @@ const total = phases.reduce((sum, phase) => sum + phase.stops.length, 0);
     position: absolute;
     top: 0;
     left: 0;
-    padding: 2px 10px;
-    border-radius: 8px;
-    background: rgb(7 10 15 / 0.72);
     color: var(--text-muted);
     font-size: var(--text-14);
-    font-weight: 500;
+    text-shadow:
+      0 0 6px var(--bg),
+      0 0 12px var(--bg);
     white-space: nowrap;
     opacity: 0;
-    transition: opacity 200ms var(--ease);
+    transition: opacity 300ms var(--ease);
   }
 
   .stage :global(.labels .shown) {
     opacity: 1;
   }
 
-  .stage :global(.labels .on) {
-    background: var(--text);
-    color: var(--bg);
-  }
-
   .stage :global(.labels b) {
-    font-weight: 600;
+    margin-right: 0.25em;
+    font-weight: 500;
   }
 
   nav {
     position: absolute;
     z-index: 1;
+    right: var(--gutter);
     bottom: var(--space-2);
     left: var(--gutter);
     pointer-events: none;
@@ -329,10 +292,10 @@ const total = phases.reduce((sum, phase) => sum + phase.stops.length, 0);
   }
 
   .count {
-    color: var(--text);
     margin-right: 0.15em;
+    color: var(--text);
     font-size: var(--text-28);
-    font-weight: 600;
+    font-weight: 500;
     letter-spacing: -0.03em;
   }
 
@@ -349,77 +312,38 @@ const total = phases.reduce((sum, phase) => sum + phase.stops.length, 0);
   li a {
     color: var(--text);
     font-size: var(--text-14);
-    font-weight: 500;
     text-decoration: none;
   }
 
-  .controls {
-    display: flex;
-    gap: var(--space-2);
-  }
-
-  .tour,
-  .sound {
+  .tour {
+    position: absolute;
+    right: 0;
+    bottom: 0;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: var(--space-2);
+    min-width: 44px;
     min-height: 44px;
-    padding: 0 var(--space-4);
-    border: 1px solid var(--signal);
+    padding: 0;
+    border: 1px solid var(--border);
     border-radius: var(--radius-button);
-    background: rgb(7 10 15 / 0.7);
-    color: var(--signal);
+    background: var(--bg);
+    color: var(--text);
     font: 500 var(--text-14) / 1 var(--font-ui);
     cursor: pointer;
     pointer-events: auto;
+    transition: border-color var(--fast) var(--ease);
   }
 
-  .sound {
-    flex: none;
-    width: 44px;
-    padding: 0;
+  .tour:hover {
+    border-color: var(--text-muted);
   }
 
-  .sound[aria-pressed="false"] {
-    border-color: var(--border);
-    color: var(--text-muted);
-  }
-
-  .tour:hover,
-  .sound:hover {
-    background: #5ef2c21f;
-  }
-
+  .word,
   [aria-pressed="false"] > .pause,
   [aria-pressed="true"] > .play {
     display: none;
-  }
-
-  .tip {
-    display: none;
-  }
-
-  /* Phones: the buttons sit across from the stop's name. */
-  @media (max-width: 999.98px) {
-    nav {
-      right: var(--gutter);
-    }
-
-    .tour {
-      width: 44px;
-      padding: 0;
-    }
-
-    .word {
-      display: none;
-    }
-
-    .controls {
-      position: absolute;
-      right: 0;
-      bottom: 0;
-    }
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -428,9 +352,9 @@ const total = phases.reduce((sum, phase) => sum + phase.stops.length, 0);
     }
   }
 
-  /* Wide screens: the city fills the window behind the page. */
+  /* Wide screens: the model fills the window behind the page. */
   @media (min-width: 1000px) {
-    route-city {
+    roadmap-model {
       position: fixed;
       inset: var(--header-height) 0 0;
       z-index: 0;
@@ -439,26 +363,26 @@ const total = phases.reduce((sum, phase) => sum + phase.stops.length, 0);
       border: 0;
     }
 
-    route-city::after {
+    roadmap-model::after {
       inset: 0 0 0 auto;
-      width: calc((100vw - var(--page-max)) / 2 + 680px);
-      min-width: 600px;
-      background: linear-gradient(90deg, transparent, rgb(7 10 15 / 0.86) 26%);
+      width: calc((100vw - var(--page-max)) / 2 + 620px);
+      min-width: 560px;
+      background: linear-gradient(90deg, transparent, var(--bg) 24%);
     }
 
     nav {
-      bottom: var(--space-5);
-      left: var(--gutter);
-      padding: var(--space-3) var(--space-4);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-card);
-      background: rgb(7 10 15 / 0.8);
-      pointer-events: auto;
+      right: auto;
+      bottom: var(--space-6);
+      left: max(var(--gutter), calc((100vw - var(--page-max)) / 2 + var(--gutter)));
     }
 
     .count {
       font-size: var(--text-40);
       line-height: 1.1;
+    }
+
+    ul {
+      margin-top: var(--space-2);
     }
 
     li:not(:has(.on)) {
@@ -468,8 +392,9 @@ const total = phases.reduce((sum, phase) => sum + phase.stops.length, 0);
     li a {
       display: flex;
       align-items: center;
-      min-height: 32px;
+      min-height: 30px;
       color: var(--text-muted);
+      pointer-events: auto;
       transition: color var(--fast) var(--ease);
     }
 
@@ -478,32 +403,19 @@ const total = phases.reduce((sum, phase) => sum + phase.stops.length, 0);
       color: var(--text);
     }
 
-    .controls {
-      margin-top: var(--space-3);
-    }
-
     .tour {
-      flex: 1;
+      position: static;
+      margin-top: var(--space-3);
+      padding: 0 var(--space-4);
     }
 
-    .tip {
-      display: block;
-      max-width: 190px;
-      margin-top: var(--space-2);
-      color: var(--text-muted);
-      font-size: var(--text-14);
-      line-height: 1.4;
-    }
-
-    li .on {
-      text-decoration: underline;
-      text-underline-offset: 6px;
+    .word {
+      display: inline;
     }
   }
 
-  @media (min-width: 1000px) and (max-height: 760px) {
-    ul,
-    .tip {
+  @media (min-width: 1000px) and (max-height: 700px) {
+    ul {
       display: none;
     }
   }

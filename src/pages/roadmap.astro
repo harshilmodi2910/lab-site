@@ -2,7 +2,7 @@
 import { Icon } from "astro-icon/components";
 import ImpactMeter from "../components/ImpactMeter.astro";
 import PageHeading from "../components/PageHeading.astro";
-import RouteCity from "../components/RouteCity.astro";
+import RoadmapModel from "../components/RoadmapModel.astro";
 import StatusChip from "../components/StatusChip.astro";
 import StepProgress from "../components/StepProgress.astro";
 import Base from "../layouts/Base.astro";
@@ -22,11 +22,11 @@ const capstones = projects.filter((project) => project.tier === "capstone").leng
     <div class="intro">
       <PageHeading
         title="Roadmap"
-        lede={`${projects.length} stops, ${capstones} of them capstones, with about ${hoursLeft(projects)} hours of work ahead. Postponed stops aren't counted in the hours. Taller towers take longer to build, and beams show what each one leads to.`}
+        lede={`${projects.length} stops, ${capstones} of them capstones, with about ${hoursLeft(projects)} hours of work ahead. Postponed stops aren't counted in the hours. In the model, each tower is a project: its plates are the steps, its height is the hours, and the lines show what it leads to.`}
       />
     </div>
 
-    <RouteCity phases={phases} />
+    <RoadmapModel phases={phases} />
 
     <div class="main">
       <div class="phases" data-stops>
@@ -52,7 +52,7 @@ const capstones = projects.filter((project) => project.tier === "capstone").leng
                       class:list={{ current, capstone }}
                       data-stop={number}
                       data-phase={p}
-                      data-scene={phase.scene}
+                      data-phase-title={phase.title}
                       data-steps={JSON.stringify(project.steps)}
                       data-id={project.id}
                       data-after={(project.buildsOn ?? []).join(" ")}
@@ -147,27 +147,12 @@ const capstones = projects.filter((project) => project.tier === "capstone").leng
     border-radius: var(--radius-card);
     background: var(--surface-1);
     transition:
-      transform 400ms var(--ease),
+      background-color 400ms var(--ease),
       border-color 400ms var(--ease);
   }
 
-  /* A soft glow in the status color, faded in when the camera reaches this stop. */
-  article::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    background: linear-gradient(100deg, color-mix(in srgb, var(--status) 20%, transparent), transparent 65%);
-    opacity: 0;
-    transition: opacity 400ms var(--ease);
-  }
-
-  article > :global(*) {
-    position: relative;
-  }
-
   article:hover {
-    border-color: var(--status);
+    border-color: var(--text-muted);
   }
 
   article:has(a:focus-visible) {
@@ -193,7 +178,7 @@ const capstones = projects.filter((project) => project.tier === "capstone").leng
 
   .number {
     min-width: 1.4em;
-    color: var(--status);
+    color: var(--text);
     font-size: var(--text-20);
     font-weight: 600;
     line-height: 1;
@@ -211,11 +196,7 @@ const capstones = projects.filter((project) => project.tier === "capstone").leng
   .tile {
     display: grid;
     place-items: center;
-    width: 44px;
-    height: 44px;
-    border-radius: var(--radius-button);
-    background: color-mix(in srgb, var(--status) 14%, var(--surface-1));
-    color: var(--status);
+    color: var(--text-muted);
   }
 
   h3 {
@@ -242,10 +223,6 @@ const capstones = projects.filter((project) => project.tier === "capstone").leng
   .capstone h3,
   .current h3 {
     font-size: var(--text-28);
-  }
-
-  .capstone article {
-    border-color: color-mix(in srgb, var(--status) 45%, var(--border));
   }
 
   .current article {
@@ -277,7 +254,7 @@ const capstones = projects.filter((project) => project.tier === "capstone").leng
     }
   }
 
-  /* Wide screens: the list runs down the right, over the city. */
+  /* Wide screens: the list runs down the right, beside the model. */
   @media (min-width: 1000px) {
     .page:not(:has([data-off])) {
       width: 460px;
@@ -291,12 +268,8 @@ const capstones = projects.filter((project) => project.tier === "capstone").leng
     }
 
     .on article {
-      border-color: var(--status);
-      transform: translateX(-10px);
-    }
-
-    .on article::before {
-      opacity: 1;
+      border-color: var(--text-muted);
+      background: var(--surface-2);
     }
   }
 
