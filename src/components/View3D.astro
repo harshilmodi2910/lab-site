@@ -1,0 +1,82 @@
+---
+// Small screens only: opens the 3D world in a window, so it doesn't take room from the words.
+import { Icon } from "astro-icon/components";
+import type { Project } from "../lib/project-schema";
+import PlateStack from "./PlateStack.astro";
+
+interface Props {
+  scene: string; // see PlanWorld.astro
+  title: string; // the window's title
+  note: string;
+  project?: Project; // draws its tower on the button
+}
+const { scene, title, note, project } = Astro.props;
+---
+
+<button type="button" class="view-3d" data-view={scene} data-view-title={title} aria-haspopup="dialog">
+  <span class="thumb">
+    {project ? <PlateStack project={project} /> : <Icon name="lucide:rotate-3d" size={24} aria-hidden="true" />}
+  </span>
+  <span class="words">
+    <strong>View in 3D</strong>
+    <span>{note}</span>
+  </span>
+  <Icon name="lucide:maximize-2" size={18} aria-hidden="true" />
+</button>
+
+<style>
+  button {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    width: 100%;
+    max-width: 420px;
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    background: var(--surface-1);
+    color: var(--text-muted);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color var(--fast) var(--ease);
+  }
+
+  button:is(:hover, :active) {
+    border-color: var(--text-muted);
+  }
+
+  .thumb {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 44px;
+    height: 48px;
+    color: var(--text);
+  }
+
+  .thumb :global(plate-stack svg) {
+    display: block;
+    width: 44px;
+    height: 48px;
+  }
+
+  .words {
+    display: grid;
+    flex: 1;
+    font-size: var(--text-14);
+    line-height: 1.45;
+  }
+
+  strong {
+    color: var(--text);
+    font-size: var(--text-16);
+    font-weight: 500;
+  }
+
+  @media (min-width: 900px) {
+    button {
+      display: none;
+    }
+  }
+</style>

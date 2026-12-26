@@ -240,8 +240,8 @@ a:focus-visible plate-stack {
   display: none !important;
 }
 
-/* Page changes: the words cut away and new ones rise into place, while the camera in the
-   world behind them flies on without a break. */
+/* Page changes: Base.astro fades the old words out, the new ones rise into place here, and the
+   camera in the world behind them flies on without a break. */
 ::view-transition-group(*) {
   animation-duration: 480ms;
   animation-timing-function: var(--ease);
@@ -261,22 +261,22 @@ a:focus-visible plate-stack {
 }
 
 ::view-transition-new(page) {
-  animation: page-in 700ms var(--ease) both;
+  animation: page-in 460ms var(--ease) both;
 }
 
 @keyframes page-in {
   from {
     opacity: 0;
-    transform: translateY(18px);
+    transform: translateY(10px);
   }
 }
 
-/* A part of a page that the world shows through. The first one fills the window. */
+/* A part of a page that the world shows through. The first one fills the window.
+   On small screens it's only as tall as its words, and the world opens in a window. */
 .scene {
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  min-height: calc(100svh - var(--header-height) - var(--tabbar-height));
   margin-top: calc(-1 * var(--main-top));
   position: relative;
   isolation: isolate;
@@ -289,11 +289,15 @@ a:focus-visible plate-stack {
   position: absolute;
   inset: 0 calc(-1 * var(--gutter));
   z-index: -1;
-  background: linear-gradient(transparent 38%, rgb(7 10 15 / 0.88) 62%);
+  background: radial-gradient(90% 320px at 75% 0, rgb(138 152 171 / 0.09), transparent);
   pointer-events: none;
 }
 
 @media (min-width: 900px) {
+  .scene {
+    min-height: calc(100svh - var(--header-height) - var(--tabbar-height));
+  }
+
   .scene::before {
     inset: 0 auto 0 calc(50% - 50vw);
     width: 62vw;
@@ -346,25 +350,9 @@ a:focus-visible plate-stack {
   }
 }
 
-@media (max-width: 899.98px) {
-  .scene--low {
-    min-height: 46svh;
-  }
-}
-
-.scene--low::before {
-  mask: linear-gradient(#000 55%, transparent);
-}
-
-@media (max-width: 899.98px) {
-  /* The tower stands in the top half, so long text starts below it. */
-  .scene:not(.scene--low) {
-    padding-top: 48svh;
-  }
-
+@media (min-width: 900px) {
   .scene--low::before {
-    background: linear-gradient(transparent 30%, rgb(7 10 15 / 0.92) 58%);
-    mask: linear-gradient(#000 85%, transparent);
+    mask: linear-gradient(#000 55%, transparent);
   }
 }
 

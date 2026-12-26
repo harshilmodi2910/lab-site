@@ -8,6 +8,15 @@ export type StopData = Omit<WorldStop, "steps" | "names"> & { steps: Step[]; fin
 /** Sent when a tower is clicked. A page can cancel it to do something else than open the project. */
 export const PICK_EVENT = "world-pick";
 export const HOVER_EVENT = "world-hover";
+/** Sent when the world opens in its window, and when the window's arrows ask for another stop. */
+export const OPEN_EVENT = "world-open";
+export const STEP_EVENT = "world-step";
+
+/** What a click hits. The plate is -1 unless one tower is shown alone. */
+export type Pick = WorldStop & { plate: number };
+
+/** Below this the world would crowd out the words, so it opens in a window. The roadmap needs more room for its list. */
+export const isSmall = () => innerWidth < (document.querySelector("roadmap-model") ? 1000 : 900);
 
 let loading: Promise<World | undefined> | undefined;
 let data: StopData[] = [];
@@ -32,7 +41,7 @@ async function start(host: HTMLElement): Promise<World | undefined> {
       colors: { background: token("--bg"), text: token("--text"), done: token("--signal"), active: token("--amber") },
       sharp: matchMedia("(min-width: 1000px)").matches,
       still: matchMedia("(prefers-reduced-motion: reduce)").matches,
-      onPick: (stop) => document.dispatchEvent(new CustomEvent(PICK_EVENT, { detail: stop, cancelable: true })),
+      onPick: (stop, plate) => document.dispatchEvent(new CustomEvent<Pick>(PICK_EVENT, { detail: { ...stop, plate }, cancelable: true })),
       onHover: (stop) => document.dispatchEvent(new CustomEvent(HOVER_EVENT, { detail: stop })),
     });
     world.resize();

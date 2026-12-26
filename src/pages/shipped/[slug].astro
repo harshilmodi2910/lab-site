@@ -4,6 +4,7 @@ import DiagramFrame from "../../components/DiagramFrame.astro";
 import Section from "../../components/Section.astro";
 import StatusChip from "../../components/StatusChip.astro";
 import ToolList from "../../components/ToolList.astro";
+import View3D from "../../components/View3D.astro";
 import Base from "../../layouts/Base.astro";
 import type { Project } from "../../lib/project-schema";
 import { getScreenshots, getShipped, shipDate, written } from "../../lib/shipped";
@@ -19,6 +20,8 @@ const { project } = Astro.props;
 const screenshots = await getScreenshots(project.slug);
 const highlights = written(project.highlights);
 const date = shipDate(project);
+// The tower has a plate for each step, or for each highlight if there are no steps.
+const plates = project.steps.length ? `${project.steps.length} steps, one plate each` : "One plate for each highlight";
 
 const reflections = [
   { id: "learned", title: "What I learned", icon: "lightbulb", field: "learned", items: written(project.learned) },
@@ -44,6 +47,7 @@ const missing = [
       <StatusChip project={project} />
     </div>
     <h1 class="headline">{project.title}</h1>
+    <View3D scene={`build:${project.id}`} title={project.title} note={plates} project={project} />
     </div>
     <div class="facts">
     <p class="objective">{project.objective}</p>

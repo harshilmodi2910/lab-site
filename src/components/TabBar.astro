@@ -9,7 +9,7 @@ const { pathname } = Astro.url;
 <nav aria-label="Main" transition:name="tab-bar">
   {
     NAV.map(({ label, href, icon, count }) => (
-      <a href={href} aria-current={isCurrent(href, pathname) ? "page" : undefined}>
+      <a href={href} data-astro-prefetch="load" aria-current={isCurrent(href, pathname) ? "page" : undefined}>
         <Icon name={icon} size={20} aria-hidden="true" />
         <span>{label}{count !== undefined && <span class="count"> {count}<span class="sr-only"> held</span></span>}</span>
         {isCurrent(href, pathname) && <i class="here" />}

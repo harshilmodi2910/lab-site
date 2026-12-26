@@ -11,6 +11,7 @@ import StepList from "../../components/StepList.astro";
 import StepProgress from "../../components/StepProgress.astro";
 import TableOfContents from "../../components/TableOfContents.astro";
 import ToolList from "../../components/ToolList.astro";
+import View3D from "../../components/View3D.astro";
 import Base from "../../layouts/Base.astro";
 import { TIER_LABELS, formatDate, formatHours, splitTitle } from "../../lib/labels";
 import type { Project } from "../../lib/project-schema";
@@ -45,6 +46,8 @@ interface Props {
 }
 const { project, previous, next, stop, bases } = Astro.props;
 const { name, detail, size } = splitTitle(project.title);
+// The tower has a plate for each step, or for each highlight if there are no steps.
+const plates = project.steps.length ? `${project.steps.length} steps, one plate each` : "One plate for each highlight";
 
 // Anything written below the file's front matter appears above the dated log.
 const entry = await getEntry("projects", project.slug);
@@ -95,6 +98,7 @@ const section = (id: string) => sections.find((item) => item.id === id);
         <ul class="chip-list" aria-label="Tags">
           {project.tags.map((tag) => <li class="chip" data-tag={tag}>{tag}</li>)}
         </ul>
+        <View3D scene={`build:${project.id}`} title={name} note={plates} project={project} />
       </div>
       <div class="tower flat"><PlateStack project={project} open /></div>
     </div>

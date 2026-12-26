@@ -247,20 +247,6 @@ const mission = getMission(projects);
     }
   }
 
-  /* Below that, the world's window comes first and stays at the top. */
-  @media (max-width: 999.98px) {
-    .page {
-      display: flex;
-      flex-direction: column;
-    }
-
-    .page :global(roadmap-model) {
-      order: -1;
-      margin-top: calc(-1 * var(--main-top));
-      margin-bottom: var(--space-6);
-    }
-  }
-
   /* Wide screens: the list runs down the right, beside the model. */
   @media (min-width: 1000px) {
     .page:not(:has([data-off])) {

@@ -5,6 +5,7 @@ import { Icon } from "astro-icon/components";
 import { splitTitle } from "../lib/labels";
 import type { Project } from "../lib/project-schema";
 import PlateStack from "./PlateStack.astro";
+import View3D from "./View3D.astro";
 
 interface Props {
   project: Project;
@@ -44,6 +45,8 @@ const { name, size } = splitTitle(project.title);
         <Icon name="lucide:arrow-right" size={16} aria-hidden="true" />
       </a>
     </div>
+
+    <View3D scene={`build:${project.id}`} title={name} note={`${project.steps.length} steps, one plate each`} project={project} />
 
     <p class="error" role="alert" hidden>This browser is blocking storage, so the step wasn't saved.</p>
     </div>

@@ -18,6 +18,10 @@ const total = phases.reduce((sum, phase) => sum + phase.stops.length, 0);
         <li><a href={`#${id}`} data-first={stops[0].number} class:list={{ on: i === 0 }}>{title}</a></li>
       ))}
     </ul>
+    <button type="button" class="view-3d" data-view="path" data-view-title="Roadmap" aria-haspopup="dialog">
+      <Icon name="lucide:rotate-3d" size={18} aria-hidden="true" />
+      3D view
+    </button>
     <button type="button" class="tour" aria-pressed="false" aria-label="Play the tour">
       <span class="play"><Icon name="lucide:play" size={16} aria-hidden="true" /></span>
       <span class="pause"><Icon name="lucide:pause" size={16} aria-hidden="true" /></span>
@@ -28,7 +32,7 @@ const total = phases.reduce((sum, phase) => sum + phase.stops.length, 0);
 
 <script>
   import type { World, WorldStop } from "../lib/world";
-  import { PICK_EVENT, loadWorld } from "../lib/world-loader";
+  import { OPEN_EVENT, PICK_EVENT, STEP_EVENT, isSmall, loadWorld } from "../lib/world-loader";
 
   const TOUR_STOP = 4200; // milliseconds at each stop
 
@@ -74,8 +78,11 @@ const total = phases.reduce((sum, phase) => sum + phase.stops.length, 0);
       addEventListener("keydown", (event) => {
         if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
         const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
-        if (step) this.go(Math.min(this.stops.length, Math.max(1, this.selected + step)));
+        if (step) this.step(step);
       }, { signal });
+      document.addEventListener(STEP_EVENT, (event) => this.step((event as CustomEvent<number>).detail), { signal });
+      document.addEventListener(OPEN_EVENT, () => void this.build(), { signal });
+      wide.addEventListener("change", () => void this.build(), { signal });
       document.addEventListener(PICK_EVENT, (event) => {
         const { number } = (event as CustomEvent<WorldStop>).detail;
         if (!number) return;
@@ -84,7 +91,7 @@ const total = phases.reduce((sum, phase) => sum + phase.stops.length, 0);
       }, { signal });
 
       this.follow();
-      void this.build();
+      if (!isSmall()) void this.build();
     }
 
     disconnectedCallback() {
@@ -95,6 +102,7 @@ const total = phases.reduce((sum, phase) => sum + phase.stops.length, 0);
     }
 
     private async build() {
+      if (this.world) return this.follow();
       this.world = await loadWorld();
       if (this.events.signal.aborted) return;
       if (!this.world) {
@@ -143,6 +151,10 @@ const total = phases.reduce((sum, phase) => sum + phase.stops.length, 0);
       this.querySelector(".tour")?.setAttribute("aria-pressed", "false");
     }
 
+    private step(by: number) {
+      this.go(Math.min(this.stops.length, Math.max(1, this.selected + by)));
+    }
+
     private get room() {
       return Math.max(1, document.documentElement.scrollHeight - innerHeight);
     }
@@ -154,7 +166,15 @@ const total = phases.reduce((sum, phase) => sum + phase.stops.length, 0);
       const phase = this.stops[number - 1].dataset.phase;
       this.querySelectorAll("[data-first]").forEach((link, i) => link.classList.toggle("on", String(i) === phase));
       const listStart = wide.matches ? this.list.getBoundingClientRect().left : innerWidth;
+      if (isSmall()) this.nameStop(number);
       this.world?.show({ kind: "path", position, number, listStart });
+    }
+
+    /** Says which stop the 3D window shows. */
+    private nameStop(number: number) {
+      const caption = document.querySelector("plan-world dialog[open] footer p");
+      const text = `${number}. ${this.stops[number - 1].querySelector("h3")!.textContent!.trim()}`;
+      if (caption && caption.textContent !== text) caption.textContent = text;
     }
 
     /** Scrolls to where the reading line meets this stop. */
@@ -170,54 +190,52 @@ const total = phases.reduce((sum, phase) => sum + phase.stops.length, 0);
 </script>
 
 <style>
-  /* Phones: a window at the top that stays put while the list scrolls under it. */
+  /* Small screens: one line that says where you are, and stays put while the list scrolls. */
   roadmap-model {
     position: sticky;
     top: var(--header-height);
     z-index: 3;
     display: block;
-    height: 40dvh;
-    min-height: 240px;
     margin-inline: calc(-1 * var(--gutter));
-    pointer-events: none;
+    padding: var(--space-2) var(--gutter);
+    border-block: 1px solid var(--border);
+    background: rgb(7 10 15 / 0.92);
+    -webkit-backdrop-filter: blur(18px);
+    backdrop-filter: blur(18px);
+  }
+
+  /* Links to a phase stop below the bar. */
+  @media (max-width: 999.98px) {
+    :global(html:has(roadmap-model)) {
+      scroll-padding-top: calc(var(--header-height) + 76px);
+    }
   }
 
   roadmap-model[data-off] {
     display: none;
   }
 
-  /* A shade behind the words, so they stay easy to read. */
-  roadmap-model::after {
-    content: "";
-    position: absolute;
-    inset: 55% 0 0;
-    background: linear-gradient(transparent, rgb(7 10 15 / 0.9));
-    pointer-events: none;
-  }
-
   nav {
-    position: absolute;
-    z-index: 1;
-    right: var(--gutter);
-    bottom: var(--space-2);
-    left: var(--gutter);
-    pointer-events: none;
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
   }
 
   .place {
+    flex: none;
     color: var(--text-muted);
     font-size: var(--text-14);
+    font-variant-numeric: tabular-nums;
   }
 
   .count {
-    margin-right: 0.15em;
     color: var(--text);
-    font-size: var(--text-28);
-    font-weight: 500;
-    letter-spacing: -0.03em;
+    font-weight: 600;
   }
 
   ul {
+    flex: 1;
+    min-width: 0;
     padding: 0;
     list-style: none;
   }
@@ -228,46 +246,45 @@ const total = phases.reduce((sum, phase) => sum + phase.stops.length, 0);
   }
 
   li a {
+    display: block;
+    overflow: hidden;
     color: var(--text);
     font-size: var(--text-14);
+    text-overflow: ellipsis;
+    white-space: nowrap;
     text-decoration: none;
   }
 
+  .view-3d,
   .tour {
-    position: absolute;
-    right: 0;
-    bottom: 0;
     display: inline-flex;
+    flex: none;
     align-items: center;
     justify-content: center;
     gap: var(--space-2);
-    min-width: 44px;
     min-height: 44px;
-    padding: 0;
+    padding: 0 var(--space-3);
     border: 1px solid var(--border);
     border-radius: var(--radius-button);
-    background: var(--bg);
+    background: var(--surface-1);
     color: var(--text);
     font: 500 var(--text-14) / 1 var(--font-ui);
     cursor: pointer;
-    pointer-events: auto;
     transition: border-color var(--fast) var(--ease);
   }
 
-  .tour:hover {
-    border-color: var(--text-muted);
-  }
-
-  .word,
-  [aria-pressed="false"] > .pause,
-  [aria-pressed="true"] > .play {
+  /* The window's arrows take the tour's place on small screens. */
+  .tour {
     display: none;
   }
 
-  @media (prefers-reduced-motion: reduce) {
-    .tour {
-      display: none;
-    }
+  :is(.view-3d, .tour):hover {
+    border-color: var(--text-muted);
+  }
+
+  [aria-pressed="false"] > .pause,
+  [aria-pressed="true"] > .play {
+    display: none;
   }
 
   /* Wide screens: the model fills the window behind the page. */
@@ -278,10 +295,18 @@ const total = phases.reduce((sum, phase) => sum + phase.stops.length, 0);
       z-index: 0;
       height: auto;
       margin: 0;
+      padding: 0;
       border: 0;
+      background: none;
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+      pointer-events: none;
     }
 
+    /* A shade behind the list, so it stays easy to read */
     roadmap-model::after {
+      content: "";
+      position: absolute;
       inset: 0 0 0 auto;
       width: calc((100vw - var(--page-max)) / 2 + 620px);
       min-width: 560px;
@@ -289,13 +314,18 @@ const total = phases.reduce((sum, phase) => sum + phase.stops.length, 0);
     }
 
     nav {
-      right: auto;
+      position: absolute;
+      z-index: 1;
+      display: block;
       bottom: var(--space-6);
       left: max(var(--gutter), calc((100vw - var(--page-max)) / 2 + var(--gutter)));
     }
 
     .count {
+      margin-right: 0.15em;
       font-size: var(--text-40);
+      font-weight: 500;
+      letter-spacing: -0.03em;
       line-height: 1.1;
     }
 
@@ -321,14 +351,22 @@ const total = phases.reduce((sum, phase) => sum + phase.stops.length, 0);
       color: var(--text);
     }
 
-    .tour {
-      position: static;
-      margin-top: var(--space-3);
-      padding: 0 var(--space-4);
+    .view-3d {
+      display: none;
     }
 
-    .word {
-      display: inline;
+    .tour {
+      display: inline-flex;
+      margin-top: var(--space-3);
+      padding: 0 var(--space-4);
+      background: var(--bg);
+      pointer-events: auto;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .tour {
+      display: none;
     }
   }
 

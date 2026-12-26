@@ -52,6 +52,16 @@ const { title, description = "Private tracker for my security projects." } = Ast
 
   // Runs on the first load and after every page change.
   document.addEventListener("astro:page-load", setUpReveals);
+
+  // The page fades out while the next one loads, so neither has to wait for the other.
+  document.addEventListener("astro:before-preparation", (event) => {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const load = event.loader;
+    event.loader = async () => {
+      const fade = document.querySelector("main")!.animate({ opacity: [1, 0] }, { duration: 140, easing: "ease-out", fill: "forwards" });
+      await Promise.all([load(), fade.finished]);
+    };
+  });
 </script>
 
 <style>

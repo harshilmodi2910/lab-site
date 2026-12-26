@@ -70,7 +70,7 @@ interface Options {
   colors: { background: string; text: string; done: string; active: string };
   still: boolean; // the viewer asked for less motion
   sharp: boolean; // finer shadows and dust, for bigger screens
-  onPick: (stop: WorldStop) => void;
+  onPick: (stop: WorldStop, plate: number) => void;
   onHover: (stop?: WorldStop) => void;
 }
 
@@ -417,16 +417,16 @@ export function createWorld(stage: HTMLElement, { stops, colors, still, sharp, o
     shot.kind === "build" ? indexOf(shot.id) : shot.kind === "path" ? first + shot.number - 1 : shot.kind === "all" ? missionAt : -1;
 
   function aim() {
-    const tallScreen = width < 900;
+    const framed = width < 900; // in its window on small screens
     if (shot.kind === "build") {
       const i = indexOf(shot.id);
       const tower = towers[i];
       const tall = tower.height + tower.landed.reduce((sum, landed) => sum + (1 - landed) * tower.air, 0);
-      const away = 25 + tall * (tallScreen ? 4.7 : 2.35);
+      const away = 25 + tall * 2.35;
       goal.look.set(places[i].x, tall * 0.5, places[i].z);
       goal.from.copy(LOW).multiplyScalar(away).add(goal.look);
       goal.light.copy(places[i]);
-      Object.assign(goal, tallScreen ? { x: 0.5, y: 0.31 } : { x: 0.7, y: 0.52 }, { near: away + 6, far: away + 70, wide: 0 });
+      Object.assign(goal, framed ? { x: 0.5, y: 0.52 } : { x: 0.7, y: 0.52 }, { near: away + 6, far: away + 70, wide: 0 });
     } else if (shot.kind === "path") {
       const low = Math.max(0, Math.floor(at));
       const high = Math.min(low + 1, stops.length - 1);
@@ -445,12 +445,12 @@ export function createWorld(stage: HTMLElement, { stops, colors, still, sharp, o
       const from = group[0].z;
       const to = group.at(-1)!.z;
       const span = from - to;
-      const away = phase < 0 ? (tallScreen ? 270 : 205) : (tallScreen ? 70 : 42) + span * (tallScreen ? 1.5 : 1.05);
-      goal.look.set(0, phase < 0 ? 0 : 2, phase < 0 ? from - span * 0.3 : (from + to) / 2);
+      const away = phase < 0 ? (framed ? 165 : 205) : 42 + span * 1.05;
+      goal.look.set(0, phase < 0 ? 0 : 2, phase < 0 ? from - span * (framed ? 0.22 : 0.3) : (from + to) / 2);
       goal.from.copy(CRANE).multiplyScalar(away).add(goal.look);
       if (phase < 0) goal.light.copy(places[missionAt]);
       else goal.light.copy(goal.look).setY(0);
-      Object.assign(goal, { x: tallScreen ? (phase < 0 ? 0.68 : 0.5) : 0.7, y: shot.high ? (phase < 0 ? 0.32 : 0.2) : tallScreen ? 0.76 : 0.5 }, { near: away * 1.05, far: away + (phase < 0 ? 460 : 150), wide: 1 });
+      Object.assign(goal, { x: framed ? 0.5 : 0.7, y: shot.high ? (phase < 0 ? 0.32 : 0.2) : 0.5 }, { near: away * 1.05, far: away + (phase < 0 ? 460 : 150), wide: 1 });
     }
   }
 
@@ -630,7 +630,7 @@ export function createWorld(stage: HTMLElement, { stops, colors, still, sharp, o
   // ---- Pointer. The world is behind the page, so only empty parts of the page count. ----
   const raycaster = new Raycaster();
   const isOpen = (event: MouseEvent) =>
-    onScreen && !(event.target as Element).closest?.("a, button, input, select, textarea, label, summary, article, dialog, header, h1, h2, h3, p, li, dl, svg, .covers");
+    onScreen && (event.target === canvas || !(event.target as Element).closest?.("a, button, input, select, textarea, label, summary, article, dialog, header, h1, h2, h3, p, li, dl, svg, .covers"));
   const towerUnder = (event: MouseEvent): number => {
     const box = canvas.getBoundingClientRect();
     if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) return -1;
@@ -687,7 +687,9 @@ export function createWorld(stage: HTMLElement, { stops, colors, still, sharp, o
   }
   addEventListener("click", (event) => {
     const i = dragged || !isOpen(event) ? -1 : towerUnder(event);
-    if (i >= 0) onPick(stops[i]);
+    if (i < 0) return;
+    onPick(stops[i], plateOver);
+    wake();
   });
   document.addEventListener("visibilitychange", wake);
 

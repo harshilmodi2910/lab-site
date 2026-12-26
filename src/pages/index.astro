@@ -7,6 +7,7 @@ import ProjectCard from "../components/ProjectCard.astro";
 import SkillTree from "../components/SkillTree.astro";
 import Skyline from "../components/Skyline.astro";
 import Base from "../layouts/Base.astro";
+import View3D from "../components/View3D.astro";
 import { getMission, getProjects } from "../lib/projects";
 
 const projects = await getProjects();
@@ -35,6 +36,7 @@ const recent = [...projects]
 
   <div class="scene plan" data-scene="all">
     <Skyline projects={projects} />
+    <View3D scene="all" title="The plan" note="Every project, as tall as its hours" />
   </div>
 
   <div class="dashboard">
@@ -63,12 +65,13 @@ const recent = [...projects]
 
   @media (max-width: 899.98px) {
     .plan {
-      min-height: 110svh;
-      padding-top: 6svh;
+      gap: var(--space-5);
+      min-height: 0;
+      padding-top: var(--space-7);
     }
 
     .plan::before {
-      background: linear-gradient(rgb(7 10 15 / 0.75) 50%, transparent 70%);
+      content: none;
     }
   }
 

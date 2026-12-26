@@ -29,7 +29,7 @@ const FILTER_OF: Record<string, string> = { optional: "consider", "much-later": 
 ---
 
 <Base title="Certifications" description="The certifications I hold, plan and skip.">
-  <div class="scene scene--low top" data-scene="all">
+  <div class="scene scene--low" data-scene="all">
     <PageHeading title="Certifications" lede="What I hold, what comes next, and what I'm skipping." />
     <dl class="stats">
       {stats.map(([label, value]) => <div><dt>{label}</dt><dd>{value}</dd></div>)}
@@ -326,12 +326,6 @@ const FILTER_OF: Record<string, string> = { optional: "consider", "much-later": 
 </script>
 
 <style>
-  @media (max-width: 899.98px) {
-    .top {
-      min-height: 62svh; /* room for the towers above the words */
-    }
-  }
-
   .stats {
     display: flex;
     flex-wrap: wrap;
@@ -553,8 +547,13 @@ const FILTER_OF: Record<string, string> = { optional: "consider", "much-later": 
     cursor: pointer;
   }
 
+  /* Skipped while off the screen, which keeps the page quick to open. The sides leave room for
+     the cards' outlines. */
   .domain {
-    padding-block: var(--space-4) var(--space-6);
+    margin-inline: calc(-1 * var(--space-2));
+    padding: var(--space-4) var(--space-2) var(--space-6);
+    content-visibility: auto;
+    contain-intrinsic-size: auto 1600px;
   }
 
   .domain h3 {

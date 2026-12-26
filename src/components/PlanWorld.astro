@@ -1,7 +1,9 @@
 ---
+// On small screens it opens in a window instead, from a View3D button.
 // The 3D world behind every page. It stays in place when the page changes, so the camera
 // can fly from one page's subject to the next. A page picks its shots with data-scene:
 // "build:LAB-06", "phase:2" or "all". It repeats what the pages say, so screen readers skip it.
+import { Icon } from "astro-icon/components";
 import { splitTitle } from "../lib/labels";
 import { getMission, getProjects } from "../lib/projects";
 import { getPhases } from "../lib/roadmap";
@@ -33,17 +35,29 @@ const stops = [
 ];
 ---
 
-<plan-world transition:persist="plan-world" aria-hidden="true">
-  <div class="stage"></div>
+<plan-world transition:persist="plan-world">
+  <div class="stage" aria-hidden="true"></div>
   <div class="shade"></div>
+  <dialog aria-labelledby="world-title">
+    <header>
+      <h2 id="world-title"></h2>
+      <button type="button" class="close" aria-label="Close"><Icon name="lucide:x" size={20} aria-hidden="true" /></button>
+    </header>
+    <div class="frame"></div>
+    <footer>
+      <button type="button" data-step="-1" aria-label="Previous stop"><Icon name="lucide:chevron-left" size={20} aria-hidden="true" /></button>
+      <p aria-live="polite"></p>
+      <button type="button" data-step="1" aria-label="Next stop"><Icon name="lucide:chevron-right" size={20} aria-hidden="true" /></button>
+    </footer>
+  </dialog>
   <script type="application/json" class="data" set:html={JSON.stringify(stops).replace(/</g, "\\u003c")} />
 </plan-world>
 
 <script>
   import { navigate } from "astro:transitions/client";
   import { PROGRESS_EVENT } from "../lib/progress";
-  import type { Shot, WorldStop } from "../lib/world";
-  import { HOVER_EVENT, PICK_EVENT, loadWorld, refreshSteps } from "../lib/world-loader";
+  import type { Shot, World, WorldStop } from "../lib/world";
+  import { HOVER_EVENT, OPEN_EVENT, PICK_EVENT, STEP_EVENT, isSmall, loadWorld, refreshSteps, type Pick } from "../lib/world-loader";
 
   const shotOf = (scene: string, high = false): Shot => {
     const [kind, value] = scene.split(":");
@@ -55,9 +69,23 @@ const stops = [
   let frame = 0;
   let pointedAt: string | undefined; // a phase link that's being pointed at
 
+  let opened: string | undefined; // the scene in the window, on small screens
+  let world: World | undefined;
+
   async function update() {
-    const world = await loadWorld();
     const shade = document.querySelector<HTMLElement>("plan-world .shade")!;
+    if (isSmall() && !opened) {
+      // Nothing to show, so don't load it either.
+      shade.style.opacity = "1";
+      world?.setVisible(false);
+      return;
+    }
+    world = await loadWorld();
+    if (opened) {
+      world?.setVisible(true);
+      if (opened !== "path") world?.show(shotOf(opened));
+      return;
+    }
     if (document.querySelector("roadmap-model")) {
       // The roadmap moves the camera itself.
       shade.style.opacity = "0";
@@ -89,9 +117,14 @@ const stops = [
     connectedCallback() {
       if (this.started) return;
       this.started = true;
+      this.setUpWindow();
       addEventListener("scroll", queue, { passive: true });
       addEventListener("resize", queue, { passive: true });
       document.addEventListener("astro:after-swap", () => {
+        this.querySelector("dialog")!.close();
+        // Between pages the shade fades. While scrolling it follows at once.
+        this.classList.add("changing");
+        setTimeout(() => this.classList.remove("changing"), 600);
         pointedAt = undefined;
         document.documentElement.style.cursor = "";
         queue();
@@ -115,7 +148,12 @@ const stops = [
         // The roadmap cancels this, and scrolls to the project's place in the list.
         setTimeout(() => {
           if (event.defaultPrevented) return;
-          const { slug } = (event as CustomEvent<WorldStop>).detail;
+          const { slug, names, plate } = (event as CustomEvent<Pick>).detail;
+          if (opened?.startsWith("build")) {
+            this.querySelector("footer p")!.textContent = `${plate + 1}. ${names[plate]}`;
+            return;
+          }
+          this.querySelector("dialog")!.close();
           // On the project's own page, its plates lead to the list of what they stand for.
           const list = location.pathname.endsWith(`/${slug}/`) && document.querySelector("#steps, #highlights");
           if (list) list.scrollIntoView();
@@ -123,6 +161,40 @@ const stops = [
         });
       });
       queue();
+    }
+
+    private setUpWindow() {
+      const dialog = this.querySelector("dialog")!;
+      const stage = this.querySelector(".stage")!;
+      const caption = dialog.querySelector("footer p")!;
+
+      document.addEventListener("click", async (event) => {
+        const button = (event.target as Element).closest?.<HTMLElement>("[data-view]");
+        if (!button) return;
+        opened = button.dataset.view!;
+        dialog.dataset.scene = opened.split(":")[0];
+        dialog.querySelector("h2")!.textContent = button.dataset.viewTitle!;
+        caption.textContent = opened.startsWith("build") ? "Tap a plate to read it. Drag to turn." : "Tap a tower to open its project. Drag to turn.";
+        dialog.querySelector(".frame")!.append(stage);
+        dialog.showModal();
+        document.dispatchEvent(new CustomEvent(OPEN_EVENT));
+        queue();
+        if (!(await loadWorld())) caption.textContent = "This browser can't show the 3D view.";
+      });
+      dialog.addEventListener("close", () => {
+        opened = undefined;
+        this.prepend(stage);
+        queue();
+      });
+      dialog.addEventListener("click", (event) => {
+        const button = (event.target as Element).closest<HTMLElement>("button");
+        if (button?.dataset.step) document.dispatchEvent(new CustomEvent(STEP_EVENT, { detail: Number(button.dataset.step) }));
+        else if (button || event.target === dialog) dialog.close(); // the dialog itself is only hit outside its window
+      });
+      // The page has room for the world again.
+      addEventListener("resize", () => {
+        if (dialog.open && !isSmall()) dialog.close();
+      });
     }
   }
 
@@ -169,6 +241,10 @@ const stops = [
     background: var(--bg);
     opacity: 0;
     pointer-events: none;
+  }
+
+  plan-world.changing .shade {
+    transition: opacity 500ms var(--ease);
   }
 
   /* Under a list, the world sinks into the dark. */
@@ -287,17 +363,139 @@ const stops = [
     display: block;
   }
 
-  /* On phones the roadmap shows the world in a window above its list. */
-  @media (max-width: 999.98px) {
-    body:has(roadmap-model) plan-world {
-      inset: var(--header-height) 0 auto;
-      z-index: 2;
-      height: max(40dvh, 240px);
-      border-bottom: 1px solid var(--border);
+  body:has(plan-world[data-state="off"]) .view-3d {
+    display: none;
+  }
+
+  /* The window on small screens */
+  plan-world dialog {
+    width: min(100vw - 2 * var(--space-4), 560px);
+    max-width: none;
+    height: min(72dvh, 620px);
+    max-height: none;
+    margin: auto;
+    padding: 0;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    background: var(--bg);
+    color: var(--text);
+  }
+
+  plan-world dialog[open] {
+    display: flex;
+    flex-direction: column;
+    animation: window-in 320ms var(--ease);
+  }
+
+  plan-world dialog::backdrop {
+    background: rgb(4 6 9 / 0.78);
+    animation: backdrop-in 320ms var(--ease);
+  }
+
+  @keyframes window-in {
+    from {
+      opacity: 0;
+      transform: translateY(16px) scale(0.97);
+    }
+  }
+
+  @keyframes backdrop-in {
+    from {
+      opacity: 0;
+    }
+  }
+
+  plan-world dialog :is(header, footer) {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding: var(--space-2) var(--space-2) var(--space-2) var(--space-5);
+    background: var(--surface-1);
+  }
+
+  plan-world dialog header {
+    border-bottom: 1px solid var(--border);
+  }
+
+  plan-world dialog footer {
+    min-height: 64px;
+    padding-inline: var(--space-5);
+    border-top: 1px solid var(--border);
+  }
+
+  plan-world dialog h2 {
+    overflow: hidden;
+    font-size: var(--text-16);
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  plan-world dialog footer p {
+    flex: 1;
+    font-size: var(--text-14);
+    line-height: 1.45;
+    text-align: center;
+  }
+
+  plan-world dialog button {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border: 0;
+    border-radius: var(--radius-button);
+    background: none;
+    color: var(--text);
+    cursor: pointer;
+  }
+
+  plan-world dialog button:hover {
+    background: var(--surface-2);
+  }
+
+  /* Only the roadmap has stops to step through. */
+  plan-world dialog[data-scene="path"] footer {
+    padding-inline: var(--space-2);
+  }
+
+  plan-world dialog:not([data-scene="path"]) [data-step] {
+    display: none;
+  }
+
+  plan-world .frame {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+  }
+
+  plan-world .frame canvas {
+    touch-action: none;
+  }
+
+  /* A phone held sideways */
+  @media (max-height: 500px) {
+    plan-world dialog {
+      height: calc(100dvh - 2 * var(--space-3));
     }
 
-    body:has(roadmap-model) plan-world[data-state="off"] {
-      display: none;
+    plan-world dialog :is(header, footer) {
+      min-height: 0;
+      padding-block: 0;
+    }
+
+    plan-world dialog footer {
+      min-height: 44px;
+    }
+  }
+
+  @media (hover: none) {
+    html:has(plan-world dialog[open]) {
+      overflow: hidden;
     }
   }
 </style>
