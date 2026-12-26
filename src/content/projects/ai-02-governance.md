@@ -3,7 +3,7 @@ id: AI-02
 title: AI risk assessment and threat model
 slug: ai-risk-assessment
 tier: ai
-order: 16
+order: 18
 status: planned
 tags: [AI, GRC]
 tools:

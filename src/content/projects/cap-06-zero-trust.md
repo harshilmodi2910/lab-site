@@ -3,7 +3,7 @@ id: CAP-06
 title: Zero Trust upgrade
 slug: zero-trust-upgrade
 tier: capstone
-order: 14
+order: 16
 status: planned
 tags: [Network, Cloud, GRC]
 tools:
@@ -19,7 +19,7 @@ hoursEstimate: 18
 jobImpact: 3
 hardware: The LAB-10 firewall setup.
 cost: Free on Cloudflare's Zero Trust free plan for a single user. The domain is the only paid part.
-buildsOn: [LAB-06, LAB-10]
+buildsOn: [LAB-06, LAB-10, LAB-16]
 steps:
   - { text: "List the systems, users and data in the lab and how each one is reached today", done: false }
   - { text: "Score the starting point on the five CISA pillars, with evidence", done: false }
@@ -36,6 +36,7 @@ deliverables:
   - Evidence for each control, including denied access attempts
   - CISA maturity scorecard, before and after
   - Roadmap with effort and priority for the remaining gaps
+  - Entra ID Conditional Access and PIM evidence from LAB-16, mapped to the CISA ZTMM identity pillar
 keepOut:
   - Tunnel tokens, API tokens and client secrets
   - My email address and identity provider details in screenshots
@@ -56,5 +57,5 @@ diagram: |
     access --> logs["Access logs"]
     logs --> wazuh["Wazuh"]
     wazuh --> score["CISA maturity score"]
-updatedAt: "2026-12-24"
+updatedAt: "2026-12-25"
 ---

@@ -3,7 +3,7 @@ id: CAP-02
 title: AWS cloud security
 slug: aws-cloud-security
 tier: capstone
-order: 11
+order: 12
 status: planned
 tags: [Cloud, GRC]
 tools:
@@ -20,7 +20,7 @@ hoursEstimate: 16
 jobImpact: 3
 hardware: None.
 cost: Should fit in the AWS credits if I destroy resources after each session. Keep the budget alert on.
-buildsOn: [LAB-14]
+buildsOn: [LAB-14, LAB-15]
 steps:
   - { text: "Split the LAB-14 Terraform into modules for logging, identity, storage and network", done: false }
   - { text: "Keep the insecure version in a clearly labeled folder for comparison", done: false }
@@ -37,6 +37,7 @@ deliverables:
   - Pipeline that blocks insecure changes, with an example
   - Control mapping to CIS and NIST CSF 2.0
   - Before and after Prowler summary
+  - CloudTrail detection results from LAB-15
 keepOut:
   - Access keys, account IDs and ARNs
   - Terraform state, plan files and .tfvars files
@@ -58,5 +59,5 @@ diagram: |
     aws --> prowler["Prowler audit"]
     aws --> alerts["Alerts"]
     prowler --> mapping["CIS and CSF<br/>mapping"]
-updatedAt: "2026-12-24"
+updatedAt: "2026-12-25"
 ---

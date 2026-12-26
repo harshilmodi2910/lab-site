@@ -3,7 +3,7 @@ id: AI-03
 title: RAG prompt-injection testing
 slug: rag-prompt-injection
 tier: ai
-order: 23
+order: 25
 status: postponed
 tags: [AI, Offensive]
 tools:

@@ -3,7 +3,7 @@ id: CAP-05
 title: NIST CSF 2.0 assessment
 slug: nist-csf-assessment
 tier: capstone
-order: 12
+order: 13
 status: planned
 tags: [GRC]
 tools:
@@ -20,7 +20,7 @@ hoursEstimate: 24
 jobImpact: 3
 hardware: None.
 cost: Free. Every framework is public.
-buildsOn: [LAB-02, LAB-09, CAP-01, CAP-02]
+buildsOn: [LAB-02, LAB-09, LAB-15, CAP-01, CAP-02]
 steps:
   - { text: "Invent the company: size, services, systems, contracts and the type of federal data it handles", done: false }
   - { text: "Write short mock interviews with its owner, IT lead and HR lead", done: false }
@@ -60,5 +60,5 @@ diagram: |
     gap --> map["800-53 and<br/>CMMC mapping"]
     poam --> exec["Executive summary"]
     map --> exec
-updatedAt: "2026-12-24"
+updatedAt: "2026-12-25"
 ---

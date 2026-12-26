@@ -3,7 +3,7 @@ id: LAB-05
 title: Cowrie honeypot
 slug: cowrie-honeypot
 tier: beginner
-order: 19
+order: 21
 status: planned
 tags: [SOC, Cloud, Network]
 tools:

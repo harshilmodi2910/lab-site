@@ -3,7 +3,7 @@ id: AI-01
 title: LLM red-teaming with garak
 slug: llm-red-teaming-garak
 tier: ai
-order: 15
+order: 17
 status: planned
 tags: [AI, Offensive]
 tools:

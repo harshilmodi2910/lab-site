@@ -3,7 +3,7 @@ id: LAB-10
 title: Firewall rules
 slug: firewall-rules
 tier: intermediate
-order: 13
+order: 14
 status: planned
 tags: [Network, GRC]
 tools:

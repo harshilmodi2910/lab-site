@@ -3,7 +3,7 @@ id: LAB-12
 title: Active Directory attacks
 slug: active-directory-attacks
 tier: advanced
-order: 21
+order: 23
 status: planned
 tags: [Offensive, SOC]
 tools:

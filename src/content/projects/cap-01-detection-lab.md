@@ -15,7 +15,7 @@ tools:
 objective: >-
   Combine the attacker lab, packet analysis, SIEM, IDS and purple team work into one
   repo that tells a complete detection story. Attacks run only in the isolated
-  host-only lab I own.
+  host-only lab I own. Cloud alerts from LAB-15 also land in the same Wazuh server.
 whyItMatters: "This is my lead project for SOC roles: attack, detect, investigate and improve, all in one place."
 hoursEstimate: 20
 jobImpact: 3

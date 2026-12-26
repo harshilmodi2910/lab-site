@@ -3,7 +3,7 @@ id: CAP-03
 title: AI alert triage agent
 slug: ai-alert-triage-agent
 tier: capstone
-order: 17
+order: 19
 status: planned
 tags: [AI, SOC]
 tools:

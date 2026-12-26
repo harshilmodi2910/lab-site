@@ -89,7 +89,7 @@ usernames and IP addresses first.
 
    | Field | What to write |
    |---|---|
-   | `id` | `LAB-15`, `AI-04`, `CAP-07` or `SHP-03` style |
+   | `id` | `LAB-17`, `AI-04`, `CAP-07` or `SHP-03` style |
    | `slug` | The web address: lowercase words joined by hyphens |
    | `tier` | `beginner`, `intermediate`, `advanced`, `ai`, `capstone` or `shipped-earlier` |
    | `order` | Its place on the roadmap |

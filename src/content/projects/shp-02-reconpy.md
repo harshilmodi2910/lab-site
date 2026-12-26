@@ -5,7 +5,7 @@ id: SHP-02
 title: reconpy
 slug: reconpy
 tier: shipped-earlier
-order: 102 # shipped before the roadmap, so it sits outside the 1 to 23 sequence
+order: 102 # shipped before the roadmap, so it sits outside the 1 to 25 sequence
 status: done
 tags: [Network, Offensive]
 tools:

@@ -3,7 +3,7 @@ id: LAB-08
 title: Phishing simulation
 slug: phishing-simulation
 tier: intermediate
-order: 20
+order: 22
 status: planned
 tags: [SOC, Offensive, GRC]
 tools:

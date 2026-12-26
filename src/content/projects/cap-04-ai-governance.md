@@ -3,7 +3,7 @@ id: CAP-04
 title: AI governance package
 slug: ai-governance-package
 tier: capstone
-order: 18
+order: 20
 status: planned
 tags: [AI, GRC]
 tools:
