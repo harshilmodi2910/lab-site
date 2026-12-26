@@ -25,7 +25,6 @@ import {
   QuadraticBezierCurve3,
   Raycaster,
   Scene,
-  SphereGeometry,
   Sprite,
   SpriteMaterial,
   type Texture,
@@ -40,6 +39,7 @@ import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { type SceneName, makeDrone, makeLandmark, makeRain, makeStepRing } from "./city-landmarks";
 import {
   HAZE,
   crisp,
@@ -60,6 +60,8 @@ export interface CityStop {
   number: number;
   title: string;
   phase: number;
+  scene: SceneName; // the phase's landmark
+  steps: boolean[]; // which steps are done
   hours: number;
   after: string[]; // ids of the stops it builds on
   icon: string; // the shapes inside a 24x24 SVG
@@ -72,7 +74,7 @@ export interface CityStop {
 
 interface Options {
   stops: CityStop[];
-  colors: { surface: string; line: string; text: string; signal: string; sky: string };
+  colors: { surface: string; line: string; text: string; signal: string; sky: string; violet: string };
   still: boolean; // the viewer asked for less motion
   quality: 1 | 2; // 2 adds reflections
   onPick: (number: number) => void;
@@ -103,7 +105,7 @@ export function createCity(stage: HTMLElement, { stops, colors, still, quality, 
   const sun = new DirectionalLight("#bcd6ff", 1.5);
   sun.position.set(-12, 18, 8);
   scene.add(sun);
-  const sky = makeSky(colors.signal, colors.text);
+  const { sky, mood } = makeSky(colors.signal, colors.text);
   scene.add(sky);
 
   // ---- The road ----
@@ -133,8 +135,9 @@ export function createCity(stage: HTMLElement, { stops, colors, still, quality, 
     sprite.scale.setScalar(size);
     return sprite;
   };
-  const packet = new Mesh(new SphereGeometry(0.24, 16, 12), new MeshBasicMaterial({ color: colors.text }));
-  const shine = glow(colors.text, 2.6, 0.4);
+  const drone = makeDrone(colors.text, colors.signal, colors.surface);
+  const packet = drone.group;
+  const shine = glow(colors.text, 2.2, 0.22);
   shine.material.depthTest = false; // or the ground would cut it in half
   packet.add(shine);
   scene.add(packet);
@@ -189,6 +192,14 @@ export function createCity(stage: HTMLElement, { stops, colors, still, quality, 
     group.add(crown, halo);
 
     // Above the roof: the project's icon, inside a crystal for capstones and a ring for the rest.
+    // The selected tower gets a ring with a dash per step, and a line that scans its floors.
+    const ring = makeStepRing(stop.steps.length, radius * 1.85, stop.color, colors.signal);
+    ring.group.position.set(group.position.x, 0.75, group.position.z);
+    ring.set(stop.steps);
+    const scan = new Mesh(new TorusGeometry(radius * 1.07, 0.03, 4, 6).rotateX(Math.PI / 2).rotateY(Math.PI / 6), new MeshBasicMaterial({ color: colors.text, transparent: true }));
+    group.add(scan);
+    scene.add(ring.group);
+
     const sign = new Group();
     const frame = stop.capstone
       ? new LineSegments(new EdgesGeometry(new OctahedronGeometry(1.45)), new LineBasicMaterial({ color }))
@@ -210,7 +221,7 @@ export function createCity(stage: HTMLElement, { stops, colors, still, quality, 
     label.append(number, ` ${stop.title}`);
     labels.append(label);
     const lift = stop.capstone ? 1.9 : 1.35; // from the roof to the middle of the sign
-    return { group, height, wall, deck, halo, sign, frame, lift, label, labelWidth: 0, focus: 0, top: height + lift * 2 };
+    return { group, height, ring, scan, wall, deck, halo, sign, frame, lift, label, labelWidth: 0, focus: 0, top: height + lift * 2 };
   });
 
   // ---- Beams: from the selected tower to each one that builds on it ----
@@ -243,7 +254,29 @@ export function createCity(stage: HTMLElement, { stops, colors, still, quality, 
   });
 
   // ---- Surroundings ----
-  scene.add(makeSuburbs(end, road, colors.surface, [colors.sky, colors.text, colors.text]));
+  // Each phase has a landmark to the left of the road, far enough in to be in view
+  // when the phase begins, and its own color on the horizon.
+  const moods: Record<SceneName, string> = { radar: colors.signal, cloud: colors.sky, shield: "#4f7dff", mind: colors.violet, hive: colors.signal };
+  const landmarks = [...new Set(stops.map((stop) => stop.phase))].map((phase) => {
+    const first = stops.findIndex((stop) => stop.phase === phase);
+    const last = stops.findLastIndex((stop) => stop.phase === phase);
+    const name = stops[first].scene;
+    const landmark = makeLandmark(name, { color: moods[name], text: colors.text, surface: colors.surface });
+    landmark.group.position.copy(along(Math.min(first + 2.6, last + 0.1))).setY(0);
+    landmark.group.position.x = Math.max(landmark.group.position.x, road[first].x) - 14.5;
+    scene.add(landmark.group);
+    return { ...landmark, last, mood: new Color(moods[name]) };
+  });
+  const lights = [-34, 30, -44, 38, -30].map((x, i) => {
+    const light = makeBeacon(colors.text, 0.16, 2.6);
+    light.position.set(x, 4, (end * (i + 0.6)) / 5 - 20);
+    scene.add(light);
+    return light;
+  });
+  const rain = makeRain(quality === 2 ? 900 : 350, colors.sky);
+  rain.visible = !still;
+  scene.add(rain);
+  scene.add(makeSuburbs(end, road, colors.surface, [colors.sky, colors.text, colors.text], landmarks.map((landmark) => landmark.group.position)));
   const plain = makeGround(end, colors.sky, false);
   const mirror = quality === 2 ? makeGround(end, colors.sky, true) : undefined;
   plain.visible = !mirror;
@@ -275,10 +308,15 @@ export function createCity(stage: HTMLElement, { stops, colors, still, quality, 
   let started = false;
   let width = 1;
   let height = 1;
-  let free = 1; // share of the width that isn't behind the list
+  let left = 0; // the open part of the picture, between the panel and the list
+  let right = 1;
   let slow = 0;
   const tilt = new Vector2();
   const tiltTo = new Vector2();
+  const turn = new Vector2(); // how far the viewer has dragged the camera around
+  const turnTo = new Vector2();
+  const offset = new Vector3();
+  const up = new Vector3(0, 1, 0);
   const look = new Vector3();
   const spot = new Vector3();
   const ahead = new Vector3();
@@ -306,6 +344,8 @@ export function createCity(stage: HTMLElement, { stops, colors, still, quality, 
     at += (target - at) * ease;
     if (Math.abs(target - at) < 0.001) at = target;
     tilt.lerp(tiltTo, ease);
+    turn.lerp(turnTo, ease);
+    mood.lerp(landmarks[stops[focused].phase].mood, ease * 0.5);
 
     const arrive = still ? 1 : easeOut(clock / INTRO);
     focusAt(at, look);
@@ -316,13 +356,35 @@ export function createCity(stage: HTMLElement, { stops, colors, still, quality, 
       7 + tall * 0.66 + tilt.y * 1.2 + (1 - arrive) * 32,
       look.z + (17.5 + tall * 0.9) * back + (1 - arrive) * 26,
     );
-    camera.lookAt(look.x, tall * 0.55 + 1.2, look.z - 4);
+    look.set(look.x, tall * 0.55 + 1.2, look.z - 4);
+    offset.copy(camera.position).sub(look).applyAxisAngle(up, turn.x);
+    camera.position.copy(look).add(offset);
+    camera.position.y = Math.max(2, camera.position.y + turn.y * 12);
+    camera.lookAt(look);
     // Lean into fast moves, like a drone.
     if (!still) camera.rotateZ(Math.max(-0.07, Math.min(0.07, (at - target) * 0.05)));
     sky.position.set(camera.position.x, 0, camera.position.z);
 
     lit.geometry.setDrawRange(0, Math.floor(clamp(at / lastStop) * TUBE.steps) * TUBE.sides * 6);
-    along(at, packet.position).setY(0.4);
+    along(at, packet.position);
+    along(at + 0.08, ahead);
+    if (at < lastStop - 0.1) packet.lookAt(ahead);
+    packet.position.y = 1.7 + (still ? 0 : Math.sin(clock * 2.1) * 0.1);
+    if (!still) {
+      // Nose down when it speeds up.
+      packet.rotateX(Math.max(-0.4, Math.min(0.4, (target - at) * 0.35)));
+      packet.rotateZ(Math.sin(clock * 1.3) * 0.06);
+      drone.spin(clock);
+    }
+    for (const { group, last, update } of landmarks) {
+      // Landmarks sink after their phase's last stop, so they never fill the view.
+      const gone = smooth((at - last - 0.1) / 0.75);
+      group.visible = gone < 1;
+      group.scale.setScalar(Math.max(0.001, 1 - gone));
+      if (group.visible) update(still ? 0 : clock);
+    }
+    lights.forEach((light, i) => light.rotation.set(Math.sin(clock * 0.23 + i * 2) * 0.35, 0, Math.sin(clock * 0.31 + i) * 0.5));
+    rain.material.uniforms.time.value = clock;
 
     // Gates fade once passed, before they swing close to the camera.
     for (const gate of gates) {
@@ -343,6 +405,12 @@ export function createCity(stage: HTMLElement, { stops, colors, still, quality, 
       tower.wall.emissiveIntensity = 0.7 + tower.focus * 0.75;
       tower.deck.emissiveIntensity = 0.05 + tower.focus * 0.3;
       tower.halo.material.opacity = Math.max(pulse, tower.focus * 0.32) * (1 - passed);
+      const selected = tower.focus * (1 - passed);
+      tower.ring.group.visible = tower.scan.visible = selected > 0.05;
+      tower.ring.group.scale.set(0.6 + selected * 0.4, 1, 0.6 + selected * 0.4);
+      tower.ring.group.rotation.y = clock * 0.18;
+      tower.scan.position.y = tower.height * (0.5 - Math.cos(clock * 0.9) * 0.48);
+      tower.scan.material.opacity = selected * 0.7;
       tower.sign.visible = risen > 0.9 && passed < 0.4;
       tower.sign.position.y = tower.height * scale + tower.lift + (still ? 0 : Math.sin(clock * 1.4 + i) * 0.12);
       tower.sign.scale.setScalar(1 + tower.focus * 0.25);
@@ -359,7 +427,7 @@ export function createCity(stage: HTMLElement, { stops, colors, still, quality, 
     moveTraffic();
     composer.render(delta);
     placeLabels();
-    if (!still || at !== target) wake();
+    if (!still || at !== target || !turn.equals(turnTo)) wake();
   }
 
   function moveTraffic() {
@@ -412,11 +480,15 @@ export function createCity(stage: HTMLElement, { stops, colors, still, quality, 
       const tower = towers[i];
       if (!tower) continue;
       spot.copy(tower.group.position).setY(tower.top * tower.group.scale.y).project(camera);
-      const x = ((spot.x + 1) / 2) * width;
+      let x = ((spot.x + 1) / 2) * width;
       let y = ((1 - spot.y) / 2) * height;
-      if (i === focused) y = Math.max(y, 40); // the selected name always stays in view
       const w = (tower.labelWidth ||= tower.label.offsetWidth);
-      const fits = spot.z < 1 && x - w / 2 > 4 && x + w / 2 < width * free - 4 && y > 34 && y < height;
+      if (i === focused) {
+        // The selected name always stays in view.
+        y = Math.max(y, 40);
+        x = Math.max(w / 2 + 5, Math.min(right - w / 2 - 5, x));
+      }
+      const fits = spot.z < 1 && x - w / 2 > 4 && x + w / 2 < right - 4 && y > 34 && y < height;
       if (!fits || placed.some((other) => Math.abs(other.x - x) < (other.w + w) / 2 + 8 && Math.abs(other.y - y) < 34)) continue;
       placed.push({ x, y, w });
       shown.add(i);
@@ -443,14 +515,38 @@ export function createCity(stage: HTMLElement, { stops, colors, still, quality, 
     );
     return raycaster.intersectObjects(targets, false).find(({ object }) => object.parent?.visible)?.object.userData.number as number | undefined;
   };
+  // Drag to look around. The camera eases back when you let go.
+  let grab: { x: number; y: number } | undefined;
+  let dragged = false;
+  canvas.addEventListener("pointerdown", (event) => {
+    grab = { x: event.clientX, y: event.clientY };
+    dragged = false;
+  }, { signal: events.signal });
+  addEventListener("pointermove", (event) => {
+    if (!grab) return;
+    const x = event.clientX - grab.x;
+    const y = event.clientY - grab.y;
+    dragged ||= Math.hypot(x, y) > 6;
+    if (!dragged) return;
+    turnTo.set(Math.max(-1.2, Math.min(1.2, -x * 0.005)), Math.max(-0.6, Math.min(1.2, y * 0.004)));
+    wake();
+  }, { signal: events.signal, passive: true });
+  for (const type of ["pointerup", "pointercancel"] as const) {
+    addEventListener(type, () => {
+      grab = undefined;
+      turnTo.set(0, 0);
+      wake();
+    }, { signal: events.signal });
+  }
   canvas.addEventListener("click", (event) => {
+    if (dragged) return;
     const number = towerUnder(event);
     if (number) onPick(number);
   }, { signal: events.signal });
   addEventListener("pointermove", (event) => {
     if (event.pointerType !== "mouse") return;
     if (!still) tiltTo.set((event.clientX / innerWidth) * 2 - 1, 1 - (event.clientY / innerHeight) * 2);
-    if (event.target === canvas) canvas.style.cursor = towerUnder(event) ? "pointer" : "";
+    if (event.target === canvas) canvas.style.cursor = grab ? "grabbing" : towerUnder(event) ? "pointer" : "grab";
   }, { signal: events.signal, passive: true });
   document.addEventListener("visibilitychange", wake, { signal: events.signal });
 
@@ -473,20 +569,26 @@ export function createCity(stage: HTMLElement, { stops, colors, still, quality, 
       started = true;
       wake();
     },
-    /** `freeShare` is how much of the width is in view, counting from the left. */
-    resize(freeShare: number) {
+    /** Colors in the finished steps on a tower's ring. */
+    setSteps(number: number, steps: boolean[]) {
+      towers[number - 1].ring.set(steps);
+      wake();
+    },
+    /** Pixels from the left edge: where the control panel ends and where the list starts. */
+    resize(panelEnd: number, listStart: number) {
       width = stage.clientWidth;
       height = stage.clientHeight;
       if (!width || !height) return;
-      free = freeShare;
+      left = panelEnd;
+      right = Math.min(width, listStart);
       const ratio = Math.min(devicePixelRatio, 1.5);
       renderer.setPixelRatio(ratio);
       renderer.setSize(width, height);
       composer.setPixelRatio(ratio);
       composer.setSize(width, height);
       camera.aspect = width / height;
-      // Slide the picture left, so the selected tower is centered in the open part.
-      camera.setViewOffset(width, height, (width * (1 - free)) / 2, 0, width, height);
+      // Slide the picture, so the selected tower sits in the open part.
+      camera.setViewOffset(width, height, width / 2 - (right + left * 0.6) / 2, 0, width, height);
       wake();
     },
     destroy() {

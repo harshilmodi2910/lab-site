@@ -97,14 +97,15 @@ export function makeSign(icon: string, color: string, size: number, ready: () =>
 }
 
 /** Stars, a glow on the horizon, and the site's logo hanging there like a moon. */
-export function makeSky(signal: string, text: string): Group {
+export function makeSky(signal: string, text: string): { sky: Group; mood: Color } {
   const sky = new Group();
+  const mood = new Color(signal); // the glow on the horizon, which changes with each phase
   const dome = new Mesh(
     new SphereGeometry(230, 32, 20),
     new ShaderMaterial({
       side: BackSide,
       depthWrite: false,
-      uniforms: { haze: { value: new Color(HAZE) }, signal: { value: new Color(signal) } },
+      uniforms: { haze: { value: new Color(HAZE) }, signal: { value: mood } },
       vertexShader: `varying vec3 way; void main() { way = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
       fragmentShader: `
         uniform vec3 haze; uniform vec3 signal; varying vec3 way;
@@ -112,7 +113,7 @@ export function makeSky(signal: string, text: string): Group {
           float up = max(way.y, 0.0);
           float ahead = pow(max(-way.z, 0.0), 6.0);
           vec3 color = mix(haze, vec3(0.0015, 0.003, 0.006), smoothstep(0.0, 0.45, up));
-          color += signal * exp(-up * 15.0) * ahead * 0.045;
+          color += signal * exp(-up * 15.0) * ahead * 0.075;
           color += vec3(0.05, 0.13, 0.3) * exp(-up * 6.0) * 0.13;
           gl_FragColor = vec4(color, 1.0);
           #include <colorspace_fragment>
@@ -148,11 +149,11 @@ export function makeSky(signal: string, text: string): Group {
   moon.renderOrder = -1;
 
   sky.add(dome, stars, moon);
-  return sky;
+  return { sky, mood };
 }
 
 /** The rest of the city, on both sides of the road. */
-export function makeSuburbs(end: number, road: Vector3[], surface: string, lights: string[]): Group {
+export function makeSuburbs(end: number, road: Vector3[], surface: string, lights: string[], clear: Vector3[]): Group {
   const sizes = [0.5, 1.4, 2.8, 4.8, 7.5, 11];
   const spots: { x: number; z: number; turn: number }[][] = sizes.map(() => []);
   const random = makeRandom(7);
@@ -165,6 +166,7 @@ export function makeSuburbs(end: number, road: Vector3[], surface: string, light
       const size = random();
       const turn = random();
       if (away < 9 || chance < 0.16 || row % 9 === 4) continue; // every ninth row is a cross street
+      if (clear.some((spot) => Math.hypot(spot.x - x, spot.z - z) < 10.5)) continue; // room for the landmarks
       const tall = Math.min(sizes.length - 0.01, size ** 1.7 * (1.6 + (away - 9) * 0.16));
       spots[Math.floor(tall)].push({ x, z, turn: (Math.floor(turn * 6) * Math.PI) / 3 });
     }
@@ -281,10 +283,10 @@ export function makeBeam(color: string, strength: number): ShaderMaterial {
   });
 }
 
-/** A column of light that marks the current mission from far away. */
-export function makeBeacon(color: string): Mesh {
+/** A column of light: it marks the current mission from far away, and makes the searchlights. */
+export function makeBeacon(color: string, strength = 0.42, spread = 0.5): Mesh {
   return new Mesh(
-    new CylinderGeometry(0.5, 0.3, 46, 16, 1, true).translate(0, 23, 0),
+    new CylinderGeometry(spread, 0.3, 46, 16, 1, true).translate(0, 23, 0),
     new ShaderMaterial({
       transparent: true,
       depthWrite: false,
@@ -292,7 +294,7 @@ export function makeBeacon(color: string): Mesh {
       uniforms: { color: { value: new Color(color) } },
       vertexShader: `varying float up; varying vec3 side; varying vec3 eye; void main() { up = uv.y; side = normalize(normalMatrix * normal); vec4 at = modelViewMatrix * vec4(position, 1.0); eye = normalize(-at.xyz); gl_Position = projectionMatrix * at; }`,
       fragmentShader: `uniform vec3 color; varying float up; varying vec3 side; varying vec3 eye;
-        void main() { gl_FragColor = vec4(color, pow(1.0 - up, 1.6) * pow(max(dot(side, eye), 0.0), 1.5) * 0.42);
+        void main() { gl_FragColor = vec4(color, pow(max(1.0 - up, 0.0), 1.6) * pow(max(dot(side, eye), 0.0), 1.5) * ${strength.toFixed(2)});
         #include <colorspace_fragment>
         }`,
     }),

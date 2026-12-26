@@ -52,6 +52,8 @@ const capstones = projects.filter((project) => project.tier === "capstone").leng
                       class:list={{ current, capstone }}
                       data-stop={number}
                       data-phase={p}
+                      data-scene={phase.scene}
+                      data-steps={JSON.stringify(project.steps)}
                       data-id={project.id}
                       data-after={(project.buildsOn ?? []).join(" ")}
                       data-title={project.title.replace(/ \(.*\)$/, "")}
@@ -77,7 +79,7 @@ const capstones = projects.filter((project) => project.tier === "capstone").leng
                           </h3>
                         </div>
                         <p class="why">{project.whyItMatters}</p>
-                        {current && <StepProgress project={project} />}
+                        <StepProgress project={project} />
                         <div class="facts">
                           <span>{formatHours(project.hoursEstimate)}</span>
                           <ImpactMeter level={project.jobImpact} />

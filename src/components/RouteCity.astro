@@ -1,6 +1,7 @@
 ---
 // Holds the 3D city and ties it to the list of stops: scrolling the list flies the
 // camera. The city repeats what the list says, so it's hidden from screen readers.
+import { Icon } from "astro-icon/components";
 import type { Phase } from "../lib/roadmap";
 
 interface Props {
@@ -19,11 +20,21 @@ const total = phases.reduce((sum, phase) => sum + phase.stops.length, 0);
         <li><a href={`#${id}`} data-first={stops[0].number} class:list={{ on: i === 0 }}>{title}</a></li>
       ))}
     </ul>
+    <button type="button" class="tour" aria-pressed="false">
+      <span class="play"><Icon name="lucide:play" size={16} aria-hidden="true" /></span>
+      <span class="pause"><Icon name="lucide:pause" size={16} aria-hidden="true" /></span>
+      Play the tour
+    </button>
+    <p class="tip">Drag to look around. Arrow keys change stop.</p>
   </nav>
 </route-city>
 
 <script>
   import type { CityStop, createCity } from "../lib/city";
+  import type { SceneName } from "../lib/city-landmarks";
+  import { PROGRESS_EVENT, type Step, isStepDone } from "../lib/progress";
+
+  const TOUR_STOP = 4200; // milliseconds at each stop
 
   const wide = matchMedia("(min-width: 1000px)");
   const still = matchMedia("(prefers-reduced-motion: reduce)");
@@ -42,6 +53,8 @@ const total = phases.reduce((sum, phase) => sum + phase.stops.length, 0);
     private list!: HTMLElement;
     private sizes?: ResizeObserver;
     private frame = 0;
+    private tour = 0;
+    private selected = 1;
 
     connectedCallback() {
       this.events = new AbortController();
@@ -62,12 +75,28 @@ const total = phases.reduce((sum, phase) => sum + phase.stops.length, 0);
         this.go(Number(first));
       }, { signal });
 
+      this.querySelector(".tour")!.addEventListener("click", () => (this.tour ? this.stopTour() : this.startTour()), { signal });
+      // Any scrolling, tapping or typing of your own takes over from the tour.
+      for (const type of ["wheel", "touchstart", "pointerdown", "keydown"] as const) {
+        addEventListener(type, (event) => {
+          if (!(event.target as Element).closest?.(".tour")) this.stopTour();
+        }, { signal, passive: true });
+      }
+      addEventListener("keydown", (event) => {
+        if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+        const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+        if (step) this.go(Math.min(this.stops.length, Math.max(1, this.selected + step)));
+      }, { signal });
+      addEventListener(PROGRESS_EVENT, this.updateSteps, { signal });
+      addEventListener("storage", this.updateSteps, { signal });
+
       this.follow();
       void this.build();
     }
 
     disconnectedCallback() {
       this.events.abort();
+      this.stopTour();
       this.sizes?.disconnect();
       cancelAnimationFrame(this.frame);
       this.city?.destroy();
@@ -85,6 +114,8 @@ const total = phases.reduce((sum, phase) => sum + phase.stops.length, 0);
           stops: this.stops.map((stop): CityStop => ({
             id: stop.dataset.id!,
             after: stop.dataset.after!.split(" "),
+            scene: stop.dataset.scene as SceneName,
+            steps: this.stepsOf(stop),
             icon: iconShapes(stop.querySelector(".tile svg")),
             number: Number(stop.dataset.stop),
             title: stop.dataset.title!,
@@ -96,7 +127,7 @@ const total = phases.reduce((sum, phase) => sum + phase.stops.length, 0);
             postponed: stop.dataset.status === "postponed",
             color: getComputedStyle(stop).getPropertyValue("--status").trim(),
           })),
-          colors: { surface: token("--surface-2"), line: "#33445a", text: token("--text"), signal: token("--signal"), sky: token("--sky") },
+          colors: { surface: token("--surface-2"), line: "#33445a", text: token("--text"), signal: token("--signal"), sky: token("--sky"), violet: token("--violet") },
           quality: wide.matches ? 2 : 1,
           still: still.matches,
           onPick: (number) => this.go(number),
@@ -109,8 +140,8 @@ const total = phases.reduce((sum, phase) => sum + phase.stops.length, 0);
         return;
       }
       this.sizes = new ResizeObserver(() => {
-        const edge = wide.matches ? this.list.getBoundingClientRect().left / innerWidth : 1;
-        this.city?.resize(edge);
+        if (wide.matches) this.city?.resize(this.querySelector("nav")!.getBoundingClientRect().right, this.list.getBoundingClientRect().left);
+        else this.city?.resize(0, innerWidth);
         this.follow();
       });
       this.sizes.observe(this);
@@ -137,11 +168,35 @@ const total = phases.reduce((sum, phase) => sum + phase.stops.length, 0);
       });
     };
 
+    private stepsOf(stop: HTMLElement): boolean[] {
+      const steps = JSON.parse(stop.dataset.steps!) as Step[];
+      return steps.map((step) => stop.dataset.status === "done" || isStepDone(stop.dataset.id!, step));
+    }
+
+    private updateSteps = () => this.stops.forEach((stop, i) => this.city?.setSteps(i + 1, this.stepsOf(stop)));
+
+    private startTour() {
+      this.querySelector(".tour")!.setAttribute("aria-pressed", "true");
+      if (this.selected === this.stops.length) this.go(1);
+      else this.go(this.selected + 1);
+      this.tour = window.setInterval(() => {
+        if (this.selected >= this.stops.length) return this.stopTour();
+        this.go(this.selected + 1);
+      }, TOUR_STOP);
+    }
+
+    private stopTour() {
+      clearInterval(this.tour);
+      this.tour = 0;
+      this.querySelector(".tour")?.setAttribute("aria-pressed", "false");
+    }
+
     private get room() {
       return Math.max(1, document.documentElement.scrollHeight - innerHeight);
     }
 
     private show(number: number, position = number) {
+      this.selected = number;
       this.stops.forEach((stop, i) => stop.classList.toggle("on", i === number - 1));
       this.querySelector(".count")!.textContent = String(number);
       const phase = this.stops[number - 1].dataset.phase;
@@ -202,6 +257,7 @@ const total = phases.reduce((sum, phase) => sum + phase.stops.length, 0);
 
   .stage :global(canvas) {
     display: block;
+    touch-action: pan-y; /* sideways drags turn the camera, up and down still scrolls */
   }
 
   .stage :global(.labels) {
@@ -277,6 +333,53 @@ const total = phases.reduce((sum, phase) => sum + phase.stops.length, 0);
     text-decoration: none;
   }
 
+  .tour {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 44px;
+    padding: 0 var(--space-4);
+    border: 1px solid var(--signal);
+    border-radius: var(--radius-button);
+    background: rgb(7 10 15 / 0.7);
+    color: var(--signal);
+    font: 500 var(--text-14) / 1 var(--font-ui);
+    cursor: pointer;
+    pointer-events: auto;
+  }
+
+  .tour:hover {
+    background: #5ef2c21f;
+  }
+
+  .tour[aria-pressed="false"] .pause,
+  .tour[aria-pressed="true"] .play {
+    display: none;
+  }
+
+  .tip {
+    display: none;
+  }
+
+  /* Phones: the button sits across from the stop's name. */
+  @media (max-width: 999.98px) {
+    nav {
+      right: var(--gutter);
+    }
+
+    .tour {
+      position: absolute;
+      right: 0;
+      bottom: 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .tour {
+      display: none;
+    }
+  }
+
   /* Wide screens: the city fills the window behind the page. */
   @media (min-width: 1000px) {
     route-city {
@@ -297,7 +400,7 @@ const total = phases.reduce((sum, phase) => sum + phase.stops.length, 0);
 
     nav {
       bottom: var(--space-5);
-      left: max(var(--gutter), calc((100vw - var(--page-max)) / 2));
+      left: var(--gutter);
       padding: var(--space-3) var(--space-4);
       border: 1px solid var(--border);
       border-radius: var(--radius-card);
@@ -327,14 +430,30 @@ const total = phases.reduce((sum, phase) => sum + phase.stops.length, 0);
       color: var(--text);
     }
 
+    .tour {
+      justify-content: center;
+      width: 100%;
+      margin-top: var(--space-3);
+    }
+
+    .tip {
+      display: block;
+      max-width: 190px;
+      margin-top: var(--space-2);
+      color: var(--text-muted);
+      font-size: var(--text-14);
+      line-height: 1.4;
+    }
+
     li .on {
       text-decoration: underline;
       text-underline-offset: 6px;
     }
   }
 
-  @media (min-width: 1000px) and (max-height: 640px) {
-    ul {
+  @media (min-width: 1000px) and (max-height: 760px) {
+    ul,
+    .tip {
       display: none;
     }
   }
