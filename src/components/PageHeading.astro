@@ -15,11 +15,19 @@ const { title, lede } = Astro.props;
   div {
     display: grid;
     gap: var(--space-3);
-    margin-bottom: var(--space-7);
+    margin-bottom: var(--space-6);
+  }
+
+  h1 {
+    margin-left: -0.04em;
+    font-size: clamp(3.25rem, 1.75rem + 4vw, 5.75rem);
+    font-weight: 500;
+    line-height: 0.95;
+    letter-spacing: -0.055em;
   }
 
   p {
-    max-width: 60ch;
+    max-width: 44ch;
     font-size: var(--text-20);
     line-height: 1.5;
   }

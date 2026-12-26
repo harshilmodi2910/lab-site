@@ -276,8 +276,55 @@ a:focus-visible plate-stack {
   }
 }
 
-.scene--low {
-  min-height: 46svh;
+/* The name at the top, the facts at the bottom, and room between them. */
+.scene--build {
+  gap: var(--space-5);
+}
+
+/* A project's name, as large as it can be */
+.headline {
+  margin-left: -0.04em; /* lines the big letters up with the small text */
+  font-size: clamp(3.5rem, 1rem + 8.2vw, 9rem);
+  font-weight: 500;
+  line-height: 0.9;
+  letter-spacing: -0.06em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.headline[data-size="long"] {
+  font-size: clamp(2.75rem, 1rem + 4.8vw, 6rem);
+  line-height: 0.96;
+  letter-spacing: -0.05em;
+}
+
+.headline[data-size="longer"] {
+  font-size: clamp(2.375rem, 1rem + 3.9vw, 5rem);
+  line-height: 0.98;
+  letter-spacing: -0.045em;
+}
+
+@media (min-width: 900px) {
+  .scene--build {
+    justify-content: space-between;
+    gap: var(--space-7);
+  }
+
+  /* The tower stands to the right of the words. */
+  .scene--build > * {
+    max-width: 58%;
+  }
+
+  .scene--low {
+    justify-content: flex-start;
+    min-height: 44svh;
+  }
+}
+
+@media (max-width: 899.98px) {
+  .scene--low {
+    min-height: 46svh;
+  }
 }
 
 .scene--low::before {

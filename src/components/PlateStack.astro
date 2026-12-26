@@ -10,8 +10,9 @@ interface Props {
 const { project, open = false } = Astro.props;
 
 const LIFT = 3.6; // between plates when open. Matches --lift in global.css
-const count = Math.max(1, project.steps.length);
-const height = 27 + project.hoursEstimate * 5.25;
+// A project shipped without steps has a plate for each highlight, and no recorded hours.
+const count = project.steps.length || project.highlights?.length || 1;
+const height = project.hoursEstimate ? 27 + project.hoursEstimate * 5.25 : 52;
 const pitch = height / count;
 const thick = count > 1 ? pitch - 1.6 : pitch;
 const half = project.tier === "capstone" ? 37 : 29;

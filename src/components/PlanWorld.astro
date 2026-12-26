@@ -1,7 +1,8 @@
 ---
 // The 3D world behind every page. It stays in place when the page changes, so the camera
 // can fly from one page's subject to the next. A page picks its shots with data-scene:
-// "tower:LAB-06", "phase:2" or "all". It repeats what the pages say, so screen readers skip it.
+// "build:LAB-06", "phase:2" or "all". It repeats what the pages say, so screen readers skip it.
+import { splitTitle } from "../lib/labels";
 import { getMission, getProjects } from "../lib/projects";
 import { getPhases } from "../lib/roadmap";
 import type { StopData } from "../lib/world-loader";
@@ -13,10 +14,10 @@ const describe = (project: Project, number: number, phase: number, phaseTitle: s
   id: project.id,
   slug: project.slug,
   number,
-  title: project.title.replace(/ \(.*\)$/, ""),
+  title: splitTitle(project.title).name,
   phase,
   phaseTitle,
-  steps: project.steps,
+  steps: project.steps.length ? project.steps : (project.highlights ?? []).map((text) => ({ text, done: true })),
   finished: project.status === "done",
   hours: project.hoursEstimate,
   after: project.buildsOn ?? [],
@@ -46,7 +47,7 @@ const stops = [
 
   const shotOf = (scene: string, high = false): Shot => {
     const [kind, value] = scene.split(":");
-    if (kind === "tower") return { kind, id: value };
+    if (kind === "build") return { kind, id: value };
     if (kind === "phase") return { kind, phase: Number(value), high };
     return { kind: "all", high };
   };
@@ -113,7 +114,12 @@ const stops = [
       document.addEventListener(PICK_EVENT, (event) => {
         // The roadmap cancels this, and scrolls to the project's place in the list.
         setTimeout(() => {
-          if (!event.defaultPrevented) void navigate(`/projects/${(event as CustomEvent<WorldStop>).detail.slug}/`);
+          if (event.defaultPrevented) return;
+          const { slug } = (event as CustomEvent<WorldStop>).detail;
+          // On the project's own page, its plates lead to the list of what they stand for.
+          const list = location.pathname.endsWith(`/${slug}/`) && document.querySelector("#steps, #highlights");
+          if (list) list.scrollIntoView();
+          else void navigate(`/projects/${slug}/`);
         });
       });
       queue();
@@ -141,6 +147,7 @@ const stops = [
   }
 
   plan-world .stage {
+    isolation: isolate; /* keeps the labels under the shade */
     opacity: 0;
     transition: opacity 1400ms ease-out;
   }
@@ -161,6 +168,15 @@ const stops = [
   plan-world .shade {
     background: var(--bg);
     opacity: 0;
+    pointer-events: none;
+  }
+
+  /* Under a list, the world sinks into the dark. */
+  body:has(.scene--low) plan-world::after {
+    content: "";
+    position: absolute;
+    inset: calc(var(--header-height) + 34svh) 0 0;
+    background: linear-gradient(transparent, var(--bg) 9svh);
     pointer-events: none;
   }
 
@@ -193,6 +209,62 @@ const stops = [
 
   plan-world .labels .shown {
     opacity: 1;
+  }
+
+  /* A step's number, on a hairline from its plate. Its text shows when the plate is pointed at. */
+  plan-world .labels .tick {
+    display: flex;
+    gap: 0.75rem;
+    margin-top: -0.7em;
+    color: var(--text-muted);
+    font: 400 0.8125rem / 1.4 var(--font-mono);
+  }
+
+  plan-world .tick i {
+    position: absolute;
+    top: 0.7em;
+    right: calc(100% + 8px);
+    width: var(--reach);
+    height: 1px;
+    background: rgb(138 152 171 / 0.4);
+  }
+
+  plan-world .labels .tick b {
+    margin: 0;
+    font-weight: 400;
+  }
+
+  plan-world .tick em {
+    width: 180px;
+    color: var(--text);
+    font: 400 var(--text-16) / 1.35 var(--font-ui);
+    white-space: normal;
+    opacity: 0;
+    transform: translateX(-6px);
+    transition:
+      opacity 200ms var(--ease),
+      transform 300ms var(--ease);
+  }
+
+  plan-world .tick.over em {
+    opacity: 1;
+    transform: none;
+  }
+
+  plan-world .labels .tick.over {
+    color: var(--text);
+  }
+
+  plan-world .labels .tick.next {
+    color: var(--amber);
+  }
+
+  plan-world .labels .tick.done {
+    color: var(--signal);
+  }
+
+  plan-world .tick.next i {
+    background: var(--amber);
   }
 
   plan-world .labels b {

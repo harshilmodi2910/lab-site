@@ -1,9 +1,10 @@
 ---
-// The project to work on now, with its next unchecked step in large type.
+// The project to work on now. Its name is large, and beside it the 3D world shows each step
+// as a plate: finished ones have landed, the next one stands out, the rest float above.
 import { Icon } from "astro-icon/components";
+import { splitTitle } from "../lib/labels";
 import type { Project } from "../lib/project-schema";
 import PlateStack from "./PlateStack.astro";
-import StepProgress from "./StepProgress.astro";
 
 interface Props {
   project: Project;
@@ -11,16 +12,18 @@ interface Props {
 const { project } = Astro.props;
 const active = project.status === "in-progress";
 const at = project.steps.findIndex((step) => !step.done);
+const { name, size } = splitTitle(project.title);
 ---
 
 <mission-card data-status={project.status} data-project={project.id} data-steps={JSON.stringify(project.steps)}>
   <section aria-labelledby="mission-title">
     <div class="words">
     <div class="top">
-      <h2 id="mission-title">{active ? "Current mission" : "Suggested next mission"}</h2>
-      <a href={`/projects/${project.slug}/`}><span class="mono">{project.id}</span> {project.title}</a>
+      <p class="muted">{active ? "Current mission" : "Suggested next mission"} <span class="mono">{project.id}</span></p>
+      <h2 id="mission-title" class="headline" data-size={size}>{name}</h2>
     </div>
 
+    <div class="now">
     <div class="next" aria-live="polite">
       <p class="label muted">{at < 0 ? "All steps done" : `Next step, ${at + 1} of ${project.steps.length}`}</p>
       <p class="step">{project.steps[at]?.text ?? "Publish the repo and ship it."}</p>
@@ -42,8 +45,8 @@ const at = project.steps.findIndex((step) => !step.done);
       </a>
     </div>
 
-    <StepProgress project={project} />
     <p class="error" role="alert" hidden>This browser is blocking storage, so the step wasn't saved.</p>
+    </div>
     </div>
     <div class="tower flat"><PlateStack project={project} open /></div>
   </section>
@@ -119,6 +122,7 @@ const at = project.steps.findIndex((step) => !step.done);
 <style>
   mission-card {
     display: grid;
+    flex: 1;
   }
 
   /* The world shows the project's tower beside the words. */
@@ -139,34 +143,39 @@ const at = project.steps.findIndex((step) => !step.done);
   }
 
   .top {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: var(--space-1) var(--space-4);
+    display: grid;
+    gap: var(--space-3);
   }
 
-  .top h2 {
-    color: var(--text-muted);
-    font-size: var(--text-16);
-    font-weight: 400;
-    letter-spacing: 0;
+  .top .mono {
+    margin-left: var(--space-2);
   }
 
-  .top a {
-    text-decoration-color: var(--text-muted);
-    text-underline-offset: 4px;
+  .now {
+    display: grid;
+    gap: var(--space-5);
   }
 
-  .next {
-    flex: 1;
+  /* The copper mark matches the plate that stands out. */
+  .label::before {
+    content: "";
+    display: inline-block;
+    width: 0.6em;
+    height: 0.6em;
+    margin-right: 0.6em;
+    background: var(--amber);
+  }
+
+  .words:has(.ship:not([hidden])) .label::before {
+    background: var(--signal);
   }
 
   .step {
     margin-top: var(--space-2);
-    font-size: clamp(2rem, 1.1rem + 3.4vw, 4.25rem);
-    font-weight: 500;
-    line-height: 1.04;
-    letter-spacing: -0.04em;
+    max-width: 26ch;
+    font-size: clamp(1.25rem, 1rem + 0.9vw, 1.75rem);
+    line-height: 1.3;
+    letter-spacing: -0.015em;
     text-wrap: balance;
     overflow-wrap: anywhere;
   }
@@ -175,7 +184,7 @@ const at = project.steps.findIndex((step) => !step.done);
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-3) var(--space-5);
+    gap: var(--space-3) clamp(0.875rem, 3vw, 1.5rem);
   }
 
   .mark {
@@ -204,6 +213,17 @@ const at = project.steps.findIndex((step) => !step.done);
     text-underline-offset: 4px;
   }
 
+  @media (max-width: 420px) {
+    .mark {
+      padding-inline: 0.75rem;
+    }
+
+    .undo,
+    .open {
+      font-size: 0.9375rem;
+    }
+  }
+
   .error {
     color: var(--rose);
   }
@@ -216,12 +236,14 @@ const at = project.steps.findIndex((step) => !step.done);
   @media (min-width: 900px) {
     section {
       grid-template-columns: minmax(0, 58%) 180px;
-      align-items: end;
+      align-items: stretch;
       justify-content: space-between;
     }
 
+    /* The name at the top, the work at the bottom, and room between them. */
     .words {
-      gap: var(--space-6);
+      justify-content: space-between;
+      gap: var(--space-7);
     }
 
     .tower {

@@ -14,7 +14,6 @@ import { getPhases, hoursLeft } from "../lib/roadmap";
 const projects = (await getProjects()).filter((project) => project.tier !== "shipped-earlier");
 const phases = getPhases(projects);
 const mission = getMission(projects);
-const capstones = projects.filter((project) => project.tier === "capstone").length;
 ---
 
 <Base title="Roadmap">
@@ -22,7 +21,7 @@ const capstones = projects.filter((project) => project.tier === "capstone").leng
     <div class="intro">
       <PageHeading
         title="Roadmap"
-        lede={`${projects.length} stops, ${capstones} of them capstones, with about ${hoursLeft(projects)} hours of work ahead. Postponed stops aren't counted in the hours. In the model, each tower is a project: its plates are the steps, its height is the hours, and the lines show what it leads to.`}
+        lede={`${projects.length} stops and about ${hoursLeft(projects)} hours of work ahead, not counting postponed ones. Each plate is a step, and a tower is as tall as its hours.`}
       />
     </div>
 

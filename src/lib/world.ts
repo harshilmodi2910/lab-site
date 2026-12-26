@@ -18,6 +18,7 @@ import {
   InstancedMesh,
   Line,
   LineBasicMaterial,
+  Matrix4,
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
@@ -48,7 +49,8 @@ export interface WorldStop {
   title: string;
   phase: number;
   phaseTitle: string;
-  steps: boolean[]; // which steps are done
+  steps: boolean[]; // which steps are done. A project shipped without steps has one for each highlight
+  names: string[]; // what each step says
   hours: number;
   after: string[]; // ids of the stops it builds on
   capstone: boolean;
@@ -58,7 +60,7 @@ export interface WorldStop {
 
 /** What the camera looks at. A path position can sit between two stops: 1.5 is halfway from the first to the second. */
 export type Shot =
-  | { kind: "tower"; id: string }
+  | { kind: "build"; id: string } // one tower alone, with the steps still to do floating above it
   | { kind: "all"; high?: boolean } // high: sits in the upper half, above a list
   | { kind: "phase"; phase: number; high?: boolean }
   | { kind: "path"; position: number; number: number; listStart: number };
@@ -78,11 +80,13 @@ const SIDE = 2.7; // from the path to the middle of a tower
 const GAP = 0.07; // between plates when a tower is closed
 const OPEN = 0.17; // and how much more when it's selected
 const INTRO = 2.2; // seconds
+const SLIDE = new Vector3(-0.95, 0, 0.5); // how far the next step stands out of its tower
+const TWIST = 0.085; // each floating plate is turned a little more than the one below
 
 // From a tower to the camera
 const HIGH = new Vector3(-0.4, 0.6, 1).normalize(); // the roadmap, looking down the path
 const LOW = new Vector3(-0.62, 0.25, 1).normalize(); // a portrait of one tower
-const CRANE = new Vector3(-0.72, 0.5, 1).normalize(); // over the whole plan
+const CRANE = new Vector3(0.74, 0.5, 1).normalize(); // over the whole plan, which runs away to the right
 
 const STONE = new Color("#3b434d");
 const QUIET = new Color("#22272e"); // postponed projects
@@ -119,6 +123,16 @@ export function createWorld(stage: HTMLElement, { stops, colors, still, sharp, o
   const canvas = renderer.domElement;
   const labels = document.createElement("div");
   labels.className = "labels";
+  const ticks = Array.from({ length: Math.max(...stops.map((stop) => stop.steps.length)) }, (_, i) => {
+    const tick = document.createElement("span");
+    tick.className = "tick";
+    const number = document.createElement("b");
+    number.textContent = String(i + 1).padStart(2, "0");
+    const name = document.createElement("em");
+    tick.append(document.createElement("i"), number, name);
+    return { tick, name };
+  });
+  labels.append(...ticks.map(({ tick }) => tick));
   stage.prepend(canvas, labels);
 
   const scene = new Scene();
@@ -145,7 +159,6 @@ export function createWorld(stage: HTMLElement, { stops, colors, still, sharp, o
   lamp.shadow.camera.near = 6;
   lamp.shadow.camera.far = 70;
   const moon = new DirectionalLight("#e9eef6", 0); // shows the whole plan in the wide shots
-  moon.position.set(-9, 14, 10);
   scene.add(rim, sky, moon, lamp, lamp.target);
 
   // The beam itself, as haze that's brightest near the lamp and soft at its edges.
@@ -202,7 +215,7 @@ export function createWorld(stage: HTMLElement, { stops, colors, still, sharp, o
   // Polished, so a faint copy of each tower shows below it.
   const floor = new Mesh(
     new PlaneGeometry(900, -end + 900).rotateX(-Math.PI / 2),
-    new MeshStandardMaterial({ color: "#111418", roughness: 0.75, transparent: true, opacity: 0.9, dithering: true }),
+    new MeshStandardMaterial({ color: "#0c0f13", roughness: 0.75, transparent: true, opacity: 0.9, dithering: true }),
   );
   floor.position.z = end / 2;
   floor.receiveShadow = true;
@@ -216,7 +229,7 @@ export function createWorld(stage: HTMLElement, { stops, colors, still, sharp, o
   const active = new Color(colors.active);
   const towers = stops.map((stop, i) => {
     const count = Math.max(1, stop.steps.length);
-    const height = 1.6 + stop.hours * 0.27;
+    const height = stop.hours ? 1.6 + stop.hours * 0.27 : 3.4; // 0 hours means they weren't recorded
     const pitch = height / count;
     const wide = stop.capstone ? 3.3 : 2.5;
     const geometry = new RoundedBoxGeometry(wide, pitch - GAP, wide, 3, 0.05);
@@ -242,26 +255,42 @@ export function createWorld(stage: HTMLElement, { stops, colors, still, sharp, o
     number.textContent = stop.number ? String(stop.number) : stop.id;
     label.append(number, ` ${stop.title}`);
     labels.append(label);
-    return { group, plates, mirrored, height, pitch, count, label, labelWidth: 0, focus: 0, light: 0, drawn: -1, up: still ? 1 : 0, top: height };
+    return { group, plates, mirrored, height, pitch, count, label, labelWidth: 0, focus: 0, light: 0, drawn: -1, up: still ? 1 : 0, top: height,
+      air: Math.min(0.62, 6.5 / count), // between floating plates
+      burst: 0, // 1 while its plates float
+      landed: stop.steps.map(() => 0), next: stop.steps.map(() => 0), over: stop.steps.map(() => 0), // for each plate, from 0 to 1
+    };
   });
 
   /** Opens a tower like a stack of paper being fanned, and moves its color from stone to paper. */
   function shape(i: number) {
     const tower = towers[i];
     const state = tower.focus + tower.light * 3;
-    if (Math.abs(tower.drawn - state) < 0.0005) return;
+    if (!tower.burst && Math.abs(tower.drawn - state) < 0.0005) return;
     tower.drawn = state;
     const stop = stops[i];
+    const nextStep = stop.steps.indexOf(false);
     let y = tower.pitch / 2;
     for (let plate = 0; plate < tower.count; plate++) {
-      if (plate) y += tower.pitch + OPEN * smooth(tower.focus * 1.7 - (plate / tower.count) * 0.7);
-      holder.position.set(0, y, 0);
+      const float = smooth(tower.burst * 1.6 - (plate / tower.count) * 0.6);
+      const loose = float * (1 - (tower.landed[plate] ?? 1));
+      if (plate) y += tower.pitch + OPEN * smooth(tower.focus * 1.7 - (plate / tower.count) * 0.7) * (1 - float * 0.8);
+      y += tower.air * loose;
+      const out = float * ((tower.next[plate] ?? 0) + (tower.over[plate] ?? 0) * 0.35);
+      const drop = still ? 0 : (1 - easeOut((clock - 0.2 - plate * 0.07) / 1.5)) * 7 * float;
+      const drift = still ? 0 : loose;
+      holder.position.set(SLIDE.x * out, y + drop + Math.sin(clock * 0.7 + plate * 0.55) * 0.035 * drift, SLIDE.z * out);
+      holder.rotation.y = loose * TWIST * Math.max(0, plate - nextStep) + Math.sin(clock * 0.28 + plate * 0.3) * 0.05 * drift;
       holder.updateMatrix();
       tower.plates.setMatrixAt(plate, holder.matrix);
       // Color is only for facts: a finished step, or the project you're working on now.
       if (stop.steps[plate]) color.copy(done);
-      else if (stop.mission && plate === tower.count - 1) color.copy(active);
-      else color.copy(stop.postponed ? QUIET : STONE).lerp(PAPER, Math.max(tower.focus, tower.light * 0.55) * (stop.postponed ? 0.45 : 1));
+      else if (stop.mission && plate === nextStep) color.copy(active);
+      else {
+        color.copy(stop.postponed ? QUIET : STONE).lerp(PAPER, Math.max(tower.focus, tower.light * 0.55) * (stop.postponed ? 0.45 : 1));
+        // The further off a step is, the more it sinks into the dark.
+        color.lerp(STONE, loose * 0.6 * ((plate - nextStep) / tower.count) * (1 - (tower.over[plate] ?? 0)));
+      }
       tower.plates.setColorAt(plate, color);
     }
     tower.top = y + tower.pitch / 2;
@@ -271,6 +300,8 @@ export function createWorld(stage: HTMLElement, { stops, colors, still, sharp, o
   }
 
   // ---- The path, and the name of each phase set into the floor ----
+  const ground = new Group();
+  scene.add(ground);
   const starts = stops.flatMap((stop, i) => (i === 0 || stops[i - 1].phase !== stop.phase ? [i] : []));
   const strip = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0, 0, -0.5);
   const paths = starts.map((first, p) => {
@@ -281,7 +312,7 @@ export function createWorld(stage: HTMLElement, { stops, colors, still, sharp, o
       const mesh = new Mesh(strip, new MeshBasicMaterial({ color: tone }));
       mesh.position.set(0, y, from);
       mesh.scale.set(width, 1, length);
-      scene.add(mesh);
+      ground.add(mesh);
       return mesh;
     };
     make("#26303b", 0.06, 0.01);
@@ -296,7 +327,7 @@ export function createWorld(stage: HTMLElement, { stops, colors, still, sharp, o
     arm.rotation.y = i % 2 ? -Math.PI / 2 : Math.PI / 2;
     arm.position.set(0, 0.01, places[i].z);
     arm.scale.set(0.06, 1, SIDE - (stop.capstone ? 1.65 : 1.25));
-    scene.add(mark, arm);
+    ground.add(mark, arm);
   });
   const fonts = document.fonts.load('600 100px "Space Grotesk Variable"');
   starts.forEach((first) => {
@@ -312,7 +343,7 @@ export function createWorld(stage: HTMLElement, { stops, colors, still, sharp, o
     );
     name.position.set(0, 0.02, places[first].z + (first ? PHASE_STEP / 2 : 5.4));
     name.receiveShadow = true;
-    scene.add(name);
+    ground.add(name);
     const write = () => {
       const context = drawing.getContext("2d")!;
       context.fillStyle = "#fff";
@@ -344,9 +375,14 @@ export function createWorld(stage: HTMLElement, { stops, colors, still, sharp, o
     }),
   );
 
+  const inks = new Set<MeshBasicMaterial>();
+  ground.traverse((mesh) => {
+    if (mesh instanceof Mesh) inks.add(mesh.material as MeshBasicMaterial);
+  });
+  for (const ink of inks) ink.transparent = true;
 
   // ---- Movement ----
-  let shot: Shot = { kind: "all" };
+  let shot = { kind: "all" } as Shot;
   let started = false;
   let onScreen = true;
   let clock = 0;
@@ -354,6 +390,8 @@ export function createWorld(stage: HTMLElement, { stops, colors, still, sharp, o
   let frame = 0;
   let link = 0; // how much of the lines is drawn
   let hovered = -1;
+  let plateOver = -1; // the plate being pointed at while they float
+  let bare = 0; // 1 when the floor is empty
   let target = 0; // along the path, as an index into the stops
   let at = 0;
   let width = 1;
@@ -376,18 +414,19 @@ export function createWorld(stage: HTMLElement, { stops, colors, still, sharp, o
   const missionAt = Math.max(0, stops.findIndex((stop) => stop.mission));
   const indexOf = (id: string) => Math.max(0, stops.findIndex((stop) => stop.id === id));
   const focusOf = () =>
-    shot.kind === "tower" ? indexOf(shot.id) : shot.kind === "path" ? first + shot.number - 1 : shot.kind === "all" ? missionAt : -1;
+    shot.kind === "build" ? indexOf(shot.id) : shot.kind === "path" ? first + shot.number - 1 : shot.kind === "all" ? missionAt : -1;
 
   function aim() {
     const tallScreen = width < 900;
-    if (shot.kind === "tower") {
+    if (shot.kind === "build") {
       const i = indexOf(shot.id);
-      const tall = towers[i].height + (towers[i].count - 1) * OPEN;
-      const away = 24 + tall * (tallScreen ? 3.6 : 2.5);
+      const tower = towers[i];
+      const tall = tower.height + tower.landed.reduce((sum, landed) => sum + (1 - landed) * tower.air, 0);
+      const away = 25 + tall * (tallScreen ? 4.7 : 2.35);
       goal.look.set(places[i].x, tall * 0.5, places[i].z);
       goal.from.copy(LOW).multiplyScalar(away).add(goal.look);
       goal.light.copy(places[i]);
-      Object.assign(goal, tallScreen ? { x: 0.5, y: 0.3 } : { x: 0.735, y: 0.53 }, { near: away + 2, far: away + 55, wide: 0 });
+      Object.assign(goal, tallScreen ? { x: 0.5, y: 0.31 } : { x: 0.7, y: 0.52 }, { near: away + 6, far: away + 70, wide: 0 });
     } else if (shot.kind === "path") {
       const low = Math.max(0, Math.floor(at));
       const high = Math.min(low + 1, stops.length - 1);
@@ -406,12 +445,12 @@ export function createWorld(stage: HTMLElement, { stops, colors, still, sharp, o
       const from = group[0].z;
       const to = group.at(-1)!.z;
       const span = from - to;
-      const away = phase < 0 ? (tallScreen ? 310 : 235) : (tallScreen ? 70 : 42) + span * (tallScreen ? 1.5 : 1.05);
+      const away = phase < 0 ? (tallScreen ? 270 : 205) : (tallScreen ? 70 : 42) + span * (tallScreen ? 1.5 : 1.05);
       goal.look.set(0, phase < 0 ? 0 : 2, phase < 0 ? from - span * 0.3 : (from + to) / 2);
       goal.from.copy(CRANE).multiplyScalar(away).add(goal.look);
       if (phase < 0) goal.light.copy(places[missionAt]);
       else goal.light.copy(goal.look).setY(0);
-      Object.assign(goal, { x: tallScreen ? 0.5 : 0.7, y: shot.high ? (phase < 0 ? 0.32 : 0.2) : tallScreen ? 0.76 : 0.5 }, { near: away * 1.05, far: away + (phase < 0 ? 460 : 150), wide: 1 });
+      Object.assign(goal, { x: tallScreen ? (phase < 0 ? 0.68 : 0.5) : 0.7, y: shot.high ? (phase < 0 ? 0.32 : 0.2) : tallScreen ? 0.76 : 0.5 }, { near: away * 1.05, far: away + (phase < 0 ? 460 : 150), wide: 1 });
     }
   }
 
@@ -448,8 +487,10 @@ export function createWorld(stage: HTMLElement, { stops, colors, still, sharp, o
     beam.position.copy(lamp.position);
     beam.quaternion.setFromUnitVectors(upward, offset.copy(lamp.position).sub(pose.light).normalize());
     (beam.material as ShaderMaterial).uniforms.strength.value = intro * (0.13 + pose.wide * 0.09);
-    sky.intensity = 0.12 + pose.wide * 0.6;
-    moon.intensity = pose.wide * 3.4 * intro;
+    sky.intensity = 0.12 + pose.wide * 0.25;
+    offset.copy(pose.from).sub(pose.look).normalize();
+    moon.position.set(offset.x * 6, 14, offset.z * 14); // always from the camera's side
+    moon.intensity = (pose.wide * 1.5 + bare * 0.9) * intro;
     dust.position.set(pose.light.x, 0, pose.light.z);
     dust.material.opacity = 0.45 * (1 - pose.wide);
     if (specks) {
@@ -462,21 +503,43 @@ export function createWorld(stage: HTMLElement, { stops, colors, still, sharp, o
     }
 
     const focused = focusOf();
-    let moving = flight < 1 || intro < 1 || Math.abs(target - at) > 0.0005 || tilt.distanceTo(tiltTo) > 0.001 || turn.distanceTo(turnTo) > 0.001;
+    const building = shot.kind === "build";
+    bare += (Number(building) - bare) * ease;
+    ground.visible = bare < 0.99;
+    for (const ink of inks) ink.opacity = 1 - bare;
+    let moving = flight < 1 || (!still && clock < 4) || (bare > 0.002 && bare < 0.99) || intro < 1 || Math.abs(target - at) > 0.0005 || tilt.distanceTo(tiltTo) > 0.001 || turn.distanceTo(turnTo) > 0.001;
     towers.forEach((tower, i) => {
       const open = Number(i === focused);
-      const lit = Number(i === hovered || (shot.kind === "phase" && stops[i].phase === shot.phase));
+      const lit = i === hovered || (shot.kind === "phase" && stops[i].phase === shot.phase) ? 1 : shot.kind === "all" ? 0.8 : 0;
       tower.focus += (open - tower.focus) * ease;
       tower.light += (lit - tower.light) * ease * 1.6;
       if (Math.abs(open - tower.focus) < 0.001) tower.focus = open;
       else moving = true;
       if (Math.abs(lit - tower.light) < 0.002) tower.light = lit;
       else moving = true;
+      const burst = Number(building && i === focused);
+      tower.burst += (burst - tower.burst) * (still || clock < 0.1 ? 1 : ease * 0.8);
+      if (Math.abs(burst - tower.burst) < 0.001) tower.burst = burst;
+      else moving = true;
+      if (tower.burst) {
+        const nextStep = stops[i].steps.indexOf(false);
+        const settle = (list: number[], plate: number, wanted: number, speed: number) => {
+          list[plate] += (wanted - list[plate]) * Math.min(1, ease * speed);
+          if (Math.abs(wanted - list[plate]) < 0.002) list[plate] = wanted;
+          else moving = true;
+        };
+        for (let plate = 0; plate < tower.landed.length; plate++) {
+          settle(tower.landed, plate, Number(stops[i].steps[plate]), 1);
+          settle(tower.next, plate, Number(plate === nextStep), 1);
+          settle(tower.over, plate, Number(building && plate === plateOver), 2);
+        }
+      }
       shape(i);
       // Towers grow out of the floor at the start. The ones between the camera and its subject step aside.
-      const wanted = shot.kind === "path" ? 1 - smooth((at - i - 0.12) / 0.8) : shot.kind === "tower" ? Number(i >= focused) : 1;
+      const wanted = shot.kind === "path" ? 1 - smooth((at - i - 0.12) / 0.8) : building ? Number(i === focused) : 1;
       const ready = still || clock > 0.25 + Math.abs(i - Math.max(0, focused)) * 0.05;
-      if (ready) tower.up += (wanted - tower.up) * (still ? 1 : 1 - Math.exp(-delta * 3.4));
+      if (burst && clock < 1) tower.up = 1; // its plates drop in instead
+      else if (ready) tower.up += (wanted - tower.up) * (still ? 1 : 1 - Math.exp(-delta * 3.4));
       if (Math.abs(wanted - tower.up) < 0.002) tower.up = wanted;
       else moving = true;
       tower.group.scale.y = Math.max(0.0001, tower.up);
@@ -496,6 +559,7 @@ export function createWorld(stage: HTMLElement, { stops, colors, still, sharp, o
 
     renderer.render(scene, camera);
     placeLabels(focused);
+    placeTicks(focused);
     if (moving || (!still && sharp)) wake(); // on phones, nothing is drawn while the picture is at rest
   }
 
@@ -504,15 +568,16 @@ export function createWorld(stage: HTMLElement, { stops, colors, still, sharp, o
     const placed: { x: number; y: number; w: number }[] = [];
     const shown = new Set<number>();
     const right = shot.kind === "path" ? Math.min(width, shot.listStart) : width;
-    for (const i of shot.kind === "path" ? [focused + 1, focused + 2, focused + 3] : [hovered]) {
+    for (const i of shot.kind === "path" ? [focused + 1, focused + 2, focused + 3] : shot.kind === "build" ? [] : [hovered]) {
       const tower = towers[i];
       if (!tower) continue;
       spot.copy(tower.group.position);
       spot.y += tower.top + (shot.kind === "path" ? 1 : 2);
       spot.project(camera);
       const w = (tower.labelWidth ||= tower.label.offsetWidth);
-      const x = ((spot.x + 1) / 2) * width;
+      let x = ((spot.x + 1) / 2) * width;
       const y = ((1 - spot.y) / 2) * height;
+      if (shot.kind !== "path") x = Math.max(w / 2 + 12, Math.min(right - w / 2 - 12, x));
       const fits = spot.z < 1 && x - w / 2 > 4 && x + w / 2 < right - 4 && y > 28 && y < height;
       if (!fits || placed.some((other) => Math.abs(other.x - x) < (other.w + w) / 2 + 10 && Math.abs(other.y - y) < 30)) continue;
       placed.push({ x, y, w });
@@ -520,6 +585,42 @@ export function createWorld(stage: HTMLElement, { stops, colors, still, sharp, o
       tower.label.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
     }
     towers.forEach(({ label }, i) => label.classList.toggle("shown", shown.has(i)));
+  }
+
+  // Numbers the floating plates down the right side, like the parts in an exploded drawing.
+  const matrix = new Matrix4();
+  function placeTicks(focused: number) {
+    const tower = shot.kind === "build" && width >= 900 && flight > 0.8 && clock > 1.6 ? towers[focused] : undefined;
+    const steps = tower ? stops[focused].steps : [];
+    const spots = steps.map((_, plate) => {
+      tower!.plates.getMatrixAt(plate, matrix);
+      const half = (tower!.plates.geometry.boundingBox ?? (tower!.plates.geometry.computeBoundingBox(), tower!.plates.geometry.boundingBox!)).max.x;
+      let x = -Infinity;
+      let y = 0;
+      for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+        spot.set(a * half, 0, b * half).applyMatrix4(matrix).add(tower!.group.position).project(camera);
+        if (spot.x > x) [x, y] = [spot.x, spot.y];
+      }
+      return { x: ((x + 1) / 2) * width, y: ((1 - y) / 2) * height };
+    });
+    const column = Math.max(...spots.map(({ x }) => x)) + 44;
+    const nextStep = steps.indexOf(false);
+    let above = -Infinity;
+    ticks.forEach(({ tick, name }, plate) => {
+      const at = spots[plate];
+      // Finished plates sit too close together to number each one.
+      const shown = !!at && (plate === nextStep || plate === plateOver || Math.abs(above - at.y) > 17) && !(plate + 1 === nextStep && Math.abs(spots[nextStep].y - at.y) < 17);
+      tick.classList.toggle("shown", shown);
+      if (!shown) return;
+      above = at.y;
+      tick.classList.toggle("next", plate === nextStep && stops[focused].mission);
+      tick.classList.toggle("done", steps[plate]);
+      tick.classList.toggle("over", plate === plateOver);
+      const text = stops[focused].names[plate];
+      if (name.textContent !== text) name.textContent = text;
+      tick.style.transform = `translate(${column.toFixed(1)}px, ${at.y.toFixed(1)}px)`;
+      tick.style.setProperty("--reach", `${(column - at.x - 6).toFixed(1)}px`);
+    });
   }
 
   function wake() {
@@ -534,6 +635,13 @@ export function createWorld(stage: HTMLElement, { stops, colors, still, sharp, o
     const box = canvas.getBoundingClientRect();
     if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) return -1;
     raycaster.setFromCamera(new Vector2(((event.clientX - box.left) / box.width) * 2 - 1, 1 - ((event.clientY - box.top) / box.height) * 2), camera);
+    plateOver = -1;
+    if (shot.kind === "build") {
+      const i = focusOf();
+      towers[i].plates.computeBoundingSphere(); // the plates have moved since the last time
+      plateOver = raycaster.intersectObject(towers[i].plates, false)[0]?.instanceId ?? -1;
+      return plateOver < 0 ? -1 : i;
+    }
     return (raycaster.intersectObjects(hits, false).find(({ object }) => object.parent?.visible)?.object.userData.index as number | undefined) ?? -1;
   };
   function hover(i: number) {
@@ -561,7 +669,11 @@ export function createWorld(stage: HTMLElement, { stops, colors, still, sharp, o
     }
     if (event.pointerType === "mouse") {
       if (!still) tiltTo.set((event.clientX / innerWidth) * 2 - 1, 1 - (event.clientY / innerHeight) * 2);
-      if (!grab) hover(isOpen(event) && flight === 1 ? towerUnder(event) : -1);
+      if (!grab) {
+        const open = isOpen(event) && flight === 1;
+        if (!open) plateOver = -1;
+        hover(open ? towerUnder(event) : -1);
+      }
     }
     wake();
   }, { passive: true });
@@ -604,6 +716,7 @@ export function createWorld(stage: HTMLElement, { stops, colors, still, sharp, o
         flight = 0;
         flightTime = Math.min(2.2, 1.1 + far / 110);
         arc = Math.min(16, far * 0.1);
+        plateOver = -1;
         hover(-1);
       }
       shot = next;

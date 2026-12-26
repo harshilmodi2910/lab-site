@@ -4,9 +4,9 @@ import type { Project } from "../lib/project-schema";
 
 interface Props {
   project: Project;
-  large?: boolean;
+  bare?: boolean; // only the words, where a tower already shows the progress
 }
-const { project, large = false } = Astro.props;
+const { project, bare = false } = Astro.props;
 const total = project.steps.length;
 const done = project.steps.filter((step) => step.done).length;
 const fraction = project.status === "done" ? 1 : total ? done / total : 0;
@@ -14,13 +14,13 @@ const label = total ? `${done} of ${total} steps` : "Complete";
 ---
 
 <step-progress
-  class:list={{ large }}
+  class:list={{ bare }}
   data-status={project.status}
   data-project={project.id}
   data-steps={total && project.status !== "done" ? JSON.stringify(project.steps) : undefined}
 >
-  <span class="track" style={large ? `--segments: ${total || 1}` : undefined}><span class="fill" style={`transform: scaleX(${fraction})`}></span></span>
-  <span class="label mono" aria-live={large ? "polite" : undefined}>{label}</span>
+  <span class="track"><span class="fill" style={`transform: scaleX(${fraction})`}></span></span>
+  <span class="label mono" aria-live={bare ? "polite" : undefined}>{label}</span>
 </step-progress>
 
 <script>
@@ -87,16 +87,12 @@ const label = total ? `${done} of ${total} steps` : "Complete";
     white-space: nowrap;
   }
 
-  /* One segment per step, cut out of the bar with a mask. */
-  .large .track {
-    --segment: calc((100% + 4px) / var(--segments));
-    height: 12px;
-    border-radius: 3px;
-    mask: repeating-linear-gradient(90deg, #000 0 calc(var(--segment) - 4px), transparent 0 var(--segment));
+  .bare .track {
+    display: none;
   }
 
-  .large .label {
-    color: var(--text);
-    font-size: var(--text-16);
+  .bare .label {
+    color: inherit;
+    font: inherit;
   }
 </style>

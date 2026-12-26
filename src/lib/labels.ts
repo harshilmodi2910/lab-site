@@ -28,3 +28,9 @@ export const formatDate = (date: string): string =>
     day: "numeric",
     timeZone: "UTC",
   });
+
+/** Splits "AWS cloud detection (CloudTrail into Wazuh)" into its name and the detail after it, and picks a headline size. */
+export function splitTitle(title: string): { name: string; detail?: string; size?: "long" | "longer" } {
+  const [, name, detail] = /^(.*?)(?: \((.*)\))?$/.exec(title)!;
+  return { name, detail, size: name.length > 22 ? "longer" : name.length > 14 ? "long" : undefined };
+}

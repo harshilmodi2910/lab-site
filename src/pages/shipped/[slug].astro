@@ -37,12 +37,15 @@ const missing = [
 ---
 
 <Base title={`Shipped: ${project.title}`} description={project.objective}>
-  <header class="hero scene" data-scene={`tower:${project.id}`}>
+  <header class="hero scene scene--build" data-scene={`build:${project.id}`}>
+    <div class="title">
     <div class="line">
-      <span class="mono id">{project.id}</span>
+      <span class="mono muted">{project.id}</span>
       <StatusChip project={project} />
     </div>
-    <h1>{project.title}</h1>
+    <h1 class="headline">{project.title}</h1>
+    </div>
+    <div class="facts">
     <p class="objective">{project.objective}</p>
     <dl>
       <div>
@@ -64,6 +67,7 @@ const missing = [
         View on GitHub
       </a>
       <a class="button" href={`/projects/${project.slug}/`}>Full project page</a>
+    </div>
     </div>
   </header>
 
@@ -140,7 +144,14 @@ const missing = [
 </Base>
 
 <style>
-  .hero {
+  .title,
+  .facts {
+    display: grid;
+    justify-items: start;
+    gap: var(--space-4);
+  }
+
+  .facts {
     gap: var(--space-5);
   }
 
@@ -150,14 +161,6 @@ const missing = [
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-3) var(--space-4);
-  }
-
-  .id {
-    font-size: var(--text-20);
-  }
-
-  h1 {
-    overflow-wrap: anywhere;
   }
 
   .objective {

@@ -3,7 +3,7 @@ import { isStepDone, type Step } from "./progress";
 import type { World, WorldStop } from "./world";
 
 /** What the page knows about each project, before its ticked steps are looked up. */
-export type StopData = Omit<WorldStop, "steps"> & { steps: Step[]; finished: boolean };
+export type StopData = Omit<WorldStop, "steps" | "names"> & { steps: Step[]; finished: boolean };
 
 /** Sent when a tower is clicked. A page can cancel it to do something else than open the project. */
 export const PICK_EVENT = "world-pick";
@@ -28,7 +28,7 @@ async function start(host: HTMLElement): Promise<World | undefined> {
     const token = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
     const stage = host.querySelector<HTMLElement>(".stage")!;
     const world = createWorld(stage, {
-      stops: data.map((stop) => ({ ...stop, steps: stepsOf(stop) })),
+      stops: data.map((stop) => ({ ...stop, steps: stepsOf(stop), names: stop.steps.map((step) => step.text) })),
       colors: { background: token("--bg"), text: token("--text"), done: token("--signal"), active: token("--amber") },
       sharp: matchMedia("(min-width: 1000px)").matches,
       still: matchMedia("(prefers-reduced-motion: reduce)").matches,

@@ -19,7 +19,7 @@ const recent = [...projects]
 <Base title="Dashboard">
   <h1 class="sr-only">Mission Control</h1>
 
-  <div class="scene" data-scene={mission ? `tower:${mission.id}` : "all"}>
+  <div class="scene" data-scene={mission ? `build:${mission.id}` : "all"}>
       {
         mission ? (
           <MissionCard project={mission} />

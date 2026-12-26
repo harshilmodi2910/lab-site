@@ -11,7 +11,7 @@ import StepProgress from "../../components/StepProgress.astro";
 import TableOfContents from "../../components/TableOfContents.astro";
 import ToolList from "../../components/ToolList.astro";
 import Base from "../../layouts/Base.astro";
-import { TIER_LABELS, formatDate, formatHours } from "../../lib/labels";
+import { TIER_LABELS, formatDate, formatHours, splitTitle } from "../../lib/labels";
 import type { Project } from "../../lib/project-schema";
 import { getProjects, isShipped } from "../../lib/projects";
 
@@ -43,6 +43,7 @@ interface Props {
   bases: Project[];
 }
 const { project, previous, next, stop, bases } = Astro.props;
+const { name, detail, size } = splitTitle(project.title);
 
 // Anything written below the file's front matter appears above the dated log.
 const entry = await getEntry("projects", project.slug);
@@ -82,27 +83,28 @@ const section = (id: string) => sections.find((item) => item.id === id);
 ---
 
 <Base title={`${project.id} ${project.title}`} description={project.whyItMatters}>
-  <header class="hero scene" data-scene={`tower:${project.id}`} data-status={project.status}>
+  <header class="hero scene scene--build" data-scene={`build:${project.id}`} data-status={project.status}>
     <div class="masthead">
-      <div class="headline">
+      <div class="title">
         <div class="line">
           <span class="mono id">{project.id}</span>
           <StatusChip project={project} />
         </div>
-        <h1>{project.title}</h1>
+        <h1 class="headline" data-size={size}>{name}{detail && <span class="detail"> ({detail})</span>}</h1>
         <ul class="chip-list" aria-label="Tags">
           {project.tags.map((tag) => <li class="chip" data-tag={tag}>{tag}</li>)}
         </ul>
       </div>
       <div class="tower flat"><PlateStack project={project} open /></div>
     </div>
+    <div class="facts">
     <dl class="readout">
       <div><dt>Tier</dt><dd>{TIER_LABELS[project.tier]}</dd></div>
       <div><dt>Effort</dt><dd>{formatHours(project.hoursEstimate)}</dd></div>
       <div><dt>Job impact</dt><dd><ImpactMeter level={project.jobImpact} showLevel /></dd></div>
       <div><dt>Roadmap</dt><dd>{stop}</dd></div>
+      {project.steps.length > 0 && <div><dt>Progress</dt><dd><StepProgress project={project} bare /></dd></div>}
     </dl>
-    <StepProgress project={project} large />
     {
       isShipped(project) && (
         <div class="actions">
@@ -117,6 +119,7 @@ const section = (id: string) => sections.find((item) => item.id === id);
         </div>
       )
     }
+    </div>
   </header>
 
   <div class="layout">
@@ -301,15 +304,20 @@ const section = (id: string) => sections.find((item) => item.id === id);
 </Base>
 
 <style>
-  .hero {
-    gap: var(--space-5);
+  /* The part of the name in brackets, under it */
+  .detail {
+    display: block;
+    margin: 0.7em 0 0 0.1em;
+    color: var(--text-muted);
+    font-size: clamp(1.125rem, 0.9rem + 0.7vw, 1.5rem);
+    font-weight: 400;
+    line-height: 1.3;
+    letter-spacing: -0.01em;
   }
 
-  /* The world shows the tower on the right. */
-  @media (min-width: 900px) {
-    .hero > :global(*) {
-      max-width: 58%;
-    }
+  .facts {
+    display: grid;
+    gap: var(--space-5);
   }
 
   .masthead {
@@ -319,7 +327,7 @@ const section = (id: string) => sections.find((item) => item.id === id);
     gap: var(--space-5);
   }
 
-  .headline {
+  .title {
     display: grid;
     gap: var(--space-4);
     min-width: 0;
@@ -354,10 +362,6 @@ const section = (id: string) => sections.find((item) => item.id === id);
 
   .id {
     color: var(--text-muted);
-  }
-
-  h1 {
-    overflow-wrap: anywhere;
   }
 
   .actions {
@@ -600,7 +604,7 @@ const section = (id: string) => sections.find((item) => item.id === id);
 
   @media (min-width: 640px) {
     .readout {
-      grid-template-columns: repeat(4, 1fr);
+      grid-template-columns: repeat(5, auto);
     }
 
     .proof {
@@ -623,11 +627,6 @@ const section = (id: string) => sections.find((item) => item.id === id);
   }
 
   @media (min-width: 900px) {
-    h1 {
-      font-size: clamp(3rem, 1.2rem + 4vw, 5.25rem);
-      line-height: 0.98;
-      letter-spacing: -0.045em;
-    }
 
     .brief {
       grid-template-columns: 1.7fr 1fr;
