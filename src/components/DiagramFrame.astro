@@ -1,0 +1,288 @@
+---
+// The project's diagram. Lines draw in when it scrolls into view, and it can be
+// opened larger. Without JavaScript it's simply shown.
+import { Icon } from "astro-icon/components";
+import { getDiagram } from "../lib/diagrams";
+import type { Project } from "../lib/project-schema";
+
+interface Props {
+  project: Project;
+}
+const { project } = Astro.props;
+const { svg, width } = getDiagram(project);
+---
+
+<diagram-frame style={`--natural: ${width}px`}>
+  <div class="frame" role="group" aria-label={`Diagram for ${project.title}`}>
+    <div class="scroll"><div class="art" set:html={svg} /></div>
+    <button type="button" class="open">
+      <Icon name="lucide:maximize-2" size={16} aria-hidden="true" />
+      Enlarge
+    </button>
+  </div>
+  <dialog aria-label={`Diagram for ${project.title}, enlarged`}>
+    <div class="bar">
+      <p><span class="mono muted">{project.id}</span> {project.title}</p>
+      <button type="button" class="close" aria-label="Close">
+        <Icon name="lucide:x" size={20} aria-hidden="true" />
+      </button>
+    </div>
+    <div class="stage"></div>
+  </dialog>
+</diagram-frame>
+
+<script>
+  // Milliseconds
+  const LEAD_IN = 200; // lets the section's own fade get going first
+  const SWEEP = 800; // from the first box to the last
+  const LINE = 600; // one line drawing
+
+  class DiagramFrame extends HTMLElement {
+    private observer?: IntersectionObserver;
+    private resize?: ResizeObserver;
+
+    connectedCallback() {
+      const dialog = this.querySelector("dialog")!;
+      const art = this.querySelector<HTMLElement>(".art")!;
+      const stage = this.querySelector(".stage")!;
+
+      const open = () => {
+        stage.replaceChildren(art.firstElementChild!.cloneNode(true));
+        dialog.showModal();
+      };
+      this.querySelector(".open")!.addEventListener("click", open);
+      art.addEventListener("click", open);
+      this.querySelector(".close")!.addEventListener("click", () => dialog.close());
+      // A click on the dialog element itself is a click on the backdrop.
+      dialog.addEventListener("click", (event) => {
+        if (event.target === dialog) dialog.close();
+      });
+
+
+      // When the diagram is wider than its frame, arrow keys must be able to scroll it.
+      const scroll = this.querySelector<HTMLElement>(".scroll")!;
+      this.resize = new ResizeObserver(() => {
+        if (scroll.scrollWidth > scroll.clientWidth) scroll.tabIndex = 0;
+        else scroll.removeAttribute("tabindex");
+      });
+      this.resize.observe(scroll);
+
+      if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      this.classList.add("waiting");
+      this.observer = new IntersectionObserver(
+        ([entry]) => {
+          if (!entry.isIntersecting) return;
+          this.observer?.disconnect();
+          this.draw(art);
+        },
+        { threshold: 0.25 },
+      );
+      this.observer.observe(this);
+    }
+
+    disconnectedCallback() {
+      this.observer?.disconnect();
+      this.resize?.disconnect();
+    }
+
+    // The diagram builds along its flow: each box fades in, then its lines draw
+    // toward the next one, and each arrowhead appears as its line arrives.
+    private draw(art: HTMLElement) {
+      const frame = art.querySelector("svg")!.getBoundingClientRect();
+      const across = frame.width >= frame.height;
+      // Measure everything before animating, so layout is only worked out once.
+      const measure = <T extends Element>(selector: string) =>
+        [...art.querySelectorAll<T>(selector)].map((shape) => {
+          const box = shape.getBoundingClientRect();
+          const along = across ? (box.left - frame.left) / frame.width : (box.top - frame.top) / frame.height;
+          return { shape, start: LEAD_IN + Math.min(Math.max(along, 0), 1) * SWEEP };
+        });
+      const shapes = measure(".node, .cluster");
+      const labels = measure(".edgeLabel");
+      const lines = measure<SVGPathElement>(".edge > path:not(.marker)").map((line) => ({
+        ...line,
+        length: line.shape.getTotalLength(),
+      }));
+
+      const fade = (shape: Element, delay: number) =>
+        shape.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 450, delay, easing: "ease-out", fill: "backwards" });
+
+      for (const { shape, start } of shapes) fade(shape, start);
+      for (const { shape, start } of labels) fade(shape, start + LINE / 2);
+      for (const { shape, start, length } of lines) {
+        const dash = `${length}`;
+        shape.animate(
+          [
+            // Hidden at first: the round line cap would show as a dot.
+            { strokeDasharray: dash, strokeDashoffset: dash, opacity: 0 },
+            { opacity: 1, offset: 0.15 },
+            { strokeDasharray: dash, strokeDashoffset: "0", opacity: 1 },
+          ],
+          { duration: LINE, delay: start, easing: "ease-in-out", fill: "backwards" },
+        );
+        for (const marker of shape.parentElement!.querySelectorAll(".marker")) fade(marker, start + LINE * 0.75);
+      }
+      this.classList.remove("waiting");
+    }
+  }
+
+  if (!customElements.get("diagram-frame")) customElements.define("diagram-frame", DiagramFrame);
+</script>
+
+<style>
+  diagram-frame {
+    display: block;
+    /* Site tokens for the colors Mermaid reads */
+    --mermaid-nodeTextColor: var(--text);
+    --mermaid-flowchartEdgeLabelColor: var(--text-muted);
+  }
+
+  .frame {
+    position: relative;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    background: radial-gradient(var(--border) 1px, transparent 1px) 0 0 / 20px 20px var(--surface-1);
+  }
+
+  .scroll {
+    overflow-x: auto;
+    padding: var(--space-5) var(--space-4) var(--space-4);
+  }
+
+  .art {
+    /* Shrinks to fit, but never so small that labels can't be read. */
+    width: min(100%, var(--natural));
+    min-width: calc(var(--natural) * 0.62);
+    margin-inline: auto;
+    cursor: zoom-in;
+  }
+
+  .art :global(svg),
+  .stage :global(svg) {
+    width: 100%;
+    height: auto;
+  }
+
+  diagram-frame :global(.node rect) {
+    rx: 8px;
+  }
+
+  diagram-frame :global(.cluster rect) {
+    rx: 10px;
+  }
+
+  .waiting .art {
+    opacity: 0;
+  }
+
+  .open {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 44px;
+    margin-left: auto;
+    padding: 0 var(--space-4);
+    border: 0;
+    border-radius: var(--radius-button);
+    background: none;
+    color: var(--text-muted);
+    font: 500 var(--text-14) / 1 var(--font-ui);
+    cursor: pointer;
+  }
+
+  .open:hover,
+  .close:hover {
+    color: var(--text);
+  }
+
+  dialog {
+    width: min(96vw, 1600px);
+    max-width: none;
+    max-height: 92dvh;
+    margin: auto;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    background: var(--surface-1);
+    color: var(--text);
+  }
+
+  dialog::backdrop {
+    background: rgb(7 10 15 / 0.85);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    dialog,
+    dialog::backdrop {
+      opacity: 0;
+      transition:
+        opacity 240ms ease-out,
+        transform 240ms ease-out,
+        display 240ms allow-discrete,
+        overlay 240ms allow-discrete;
+    }
+
+    dialog {
+      transform: scale(0.97);
+    }
+
+    dialog[open],
+    dialog[open]::backdrop {
+      opacity: 1;
+      transform: none;
+    }
+
+    @starting-style {
+      dialog[open],
+      dialog[open]::backdrop {
+        opacity: 0;
+      }
+
+      dialog[open] {
+        transform: scale(0.97);
+      }
+    }
+  }
+
+  .bar {
+    position: sticky;
+    top: 0;
+    left: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+    padding: var(--space-2) var(--space-2) var(--space-2) var(--space-5);
+    border-bottom: 1px solid var(--border);
+    background: var(--surface-1);
+  }
+
+  .bar .mono {
+    margin-right: var(--space-2);
+  }
+
+  .close {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border: 0;
+    border-radius: var(--radius-button);
+    background: none;
+    color: var(--text-muted);
+    cursor: pointer;
+  }
+
+  .stage {
+    overflow: auto;
+    padding: var(--space-5);
+  }
+
+  .stage :global(svg) {
+    width: min(100%, calc(var(--natural) * 1.5));
+    min-width: calc(var(--natural) * 0.9);
+    max-width: none;
+    margin-inline: auto;
+  }
+</style>

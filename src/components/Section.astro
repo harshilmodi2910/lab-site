@@ -1,0 +1,39 @@
+---
+import { Icon } from "astro-icon/components";
+
+interface Props {
+  id: string;
+  title: string;
+  icon: string;
+}
+const { id, title, icon } = Astro.props;
+---
+
+<section id={id} aria-labelledby={`${id}-title`} data-reveal>
+  <h2 id={`${id}-title`}>
+    <span class="tile"><Icon name={`lucide:${icon}`} size={18} aria-hidden="true" /></span>
+    {title}
+  </h2>
+  <slot />
+</section>
+
+<style>
+  h2 {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    margin-bottom: var(--space-4);
+  }
+
+  .tile {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-button);
+    background: var(--surface-2);
+    color: var(--text-muted);
+  }
+</style>

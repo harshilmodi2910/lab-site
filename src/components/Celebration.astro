@@ -1,0 +1,121 @@
+---
+// A one-time burst from the Shipped button, on the first visit after a project ships.
+// Projects from before the roadmap don't count: they aren't news.
+import { getShipped } from "../lib/shipped";
+
+const shipped = (await getShipped())
+  .filter((project) => project.tier !== "shipped-earlier")
+  .map(({ id, title, slug }) => ({ id, title, slug }));
+---
+
+{
+  shipped.length > 0 && (
+    <shipped-celebration data-shipped={JSON.stringify(shipped)}>
+      <span class="ring" aria-hidden="true" />
+      <p role="status" />
+    </shipped-celebration>
+  )
+}
+
+<script>
+  const KEY = "hm-labs:celebrated";
+
+  class ShippedCelebration extends HTMLElement {
+    connectedCallback() {
+      const shipped = JSON.parse(this.dataset.shipped!) as { id: string; title: string; slug: string }[];
+      let fresh: typeof shipped;
+      try {
+        const seen = JSON.parse(localStorage.getItem(KEY) ?? "[]") as string[];
+        fresh = shipped.filter(({ id }) => !seen.includes(id));
+        if (fresh.length === 0) return;
+        localStorage.setItem(KEY, JSON.stringify(shipped.map(({ id }) => id)));
+      } catch {
+        return; // without storage it would replay on every page
+      }
+
+      const link = document.createElement("a");
+      link.href = fresh.length === 1 ? `/shipped/${fresh[0].slug}/` : "/shipped/";
+      link.textContent = fresh.length === 1 ? `${fresh[0].title} shipped` : `${fresh.length} projects shipped`;
+      this.querySelector("p")!.append(link);
+      this.classList.add("show");
+      setTimeout(() => this.classList.remove("show"), 6000);
+
+      if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      for (let i = 0; i < 12; i++) {
+        const spark = document.createElement("i");
+        this.append(spark);
+        const angle = (i / 12) * Math.PI * 2;
+        const x = Math.cos(angle) * 90;
+        const y = Math.sin(angle) * 56;
+        spark.animate(
+          [
+            { opacity: 1, transform: "translate(0, 0) scale(1)" },
+            { opacity: 0, transform: `translate(${x}px, ${y}px) scale(0.3)` },
+          ],
+          { duration: 800, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" },
+        ).onfinish = () => spark.remove();
+      }
+      this.querySelector(".ring")!.animate(
+        [
+          { opacity: 0.9, transform: "scale(0.9)" },
+          { opacity: 0, transform: "scale(1.5, 2)" },
+        ],
+        { duration: 800, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" },
+      );
+    }
+  }
+
+  if (!customElements.get("shipped-celebration")) customElements.define("shipped-celebration", ShippedCelebration);
+</script>
+
+<style>
+  shipped-celebration {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+
+  .ring {
+    position: absolute;
+    inset: 0;
+    border: 2px solid var(--signal);
+    border-radius: var(--radius-button);
+    opacity: 0;
+  }
+
+  shipped-celebration :global(i) {
+    position: absolute;
+    top: calc(50% - 3px);
+    left: calc(50% - 3px);
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--signal);
+  }
+
+  p {
+    position: absolute;
+    top: calc(100% + var(--space-5));
+    right: 0;
+    border: 1px solid var(--signal);
+    border-radius: var(--radius-button);
+    background: var(--surface-2);
+    font-weight: 500;
+    white-space: nowrap;
+    visibility: hidden;
+  }
+
+  .show p {
+    visibility: visible;
+    pointer-events: auto;
+  }
+
+  p :global(a) {
+    display: block;
+    max-width: calc(100vw - 2 * var(--gutter));
+    padding: var(--space-3) var(--space-4);
+    overflow: hidden;
+    text-decoration: none;
+    text-overflow: ellipsis;
+  }
+</style>

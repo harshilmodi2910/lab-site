@@ -1,0 +1,69 @@
+---
+import { Icon } from "astro-icon/components";
+import Base from "../layouts/Base.astro";
+---
+
+<Base title="Signal lost">
+  <div class="lost">
+    {/* A signal trace that drops out into a dashed flat line. */}
+    <svg viewBox="0 0 480 96" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path class="live" d="M4 48h56l10-20 14 44 14-62 16 72 12-34h42l8-14 12 28 10-14h40" />
+      <path class="dead" d="M250 48h226" stroke-dasharray="2 12" />
+      <circle cx="242" cy="48" r="4" />
+    </svg>
+    <p class="code">404</p>
+    <h1>Signal lost</h1>
+    <p class="muted">There's no page at this address. It may have moved, or the link is wrong.</p>
+    <a class="button button--primary" href="/">
+      <Icon name="lucide:layout-dashboard" size={16} aria-hidden="true" />
+      Back to the dashboard
+    </a>
+  </div>
+</Base>
+
+<style>
+  .lost {
+    display: grid;
+    justify-items: center;
+    gap: var(--space-4);
+    padding-block: var(--space-6);
+    text-align: center;
+  }
+
+  svg:not([data-icon]) {
+    width: min(100%, 480px);
+    margin-bottom: var(--space-4);
+  }
+
+  .live {
+    stroke: var(--rose);
+  }
+
+  .dead {
+    stroke: var(--text-muted);
+  }
+
+  circle {
+    fill: var(--rose);
+  }
+
+  .code {
+    color: var(--rose);
+    font: 500 var(--text-16) / 1 var(--font-mono);
+  }
+
+  .muted {
+    max-width: 44ch;
+    text-wrap: balance;
+  }
+
+  .button {
+    margin-top: var(--space-3);
+  }
+
+  @media (min-width: 640px) {
+    h1 {
+      font-size: var(--text-56);
+    }
+  }
+</style>

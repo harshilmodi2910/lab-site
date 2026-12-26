@@ -1,0 +1,177 @@
+---
+// Numbered build steps with checkboxes saved in this browser.
+import { Icon } from "astro-icon/components";
+import type { Project } from "../lib/project-schema";
+
+interface Props {
+  project: Project;
+}
+const { project } = Astro.props;
+---
+
+<step-list data-project={project.id} data-status={project.status}>
+  <ol>
+    {
+      project.steps.map((step, i) => (
+        <li>
+          <label>
+            <input type="checkbox" checked={step.done} data-text={step.text} data-file-done={String(step.done)} />
+            <span class="box" aria-hidden="true">
+              <Icon name="lucide:check" size={16} />
+            </span>
+            <span class="number mono" aria-hidden="true">{String(i + 1).padStart(2, "0")}</span>
+            <span class="text">{step.text}</span>
+            <span class="next mono">Next</span>
+          </label>
+        </li>
+      ))
+    }
+  </ol>
+  <p class="note muted">Ticks are saved in this browser. The project file stays the master copy.</p>
+</step-list>
+
+<script>
+  import { isStepDone, setStepDone } from "../lib/progress";
+
+  class StepList extends HTMLElement {
+    connectedCallback() {
+      this.sync();
+      this.addEventListener("change", this.save);
+      window.addEventListener("storage", this.sync); // changed in another tab
+      window.addEventListener("pageshow", this.sync); // browsers may refill checkboxes on Back
+    }
+
+    disconnectedCallback() {
+      this.removeEventListener("change", this.save);
+      window.removeEventListener("storage", this.sync);
+      window.removeEventListener("pageshow", this.sync);
+    }
+
+    private step(box: HTMLInputElement) {
+      return { text: box.dataset.text!, done: box.dataset.fileDone === "true" };
+    }
+
+    sync = () => {
+      for (const box of this.querySelectorAll("input")) {
+        box.checked = isStepDone(this.dataset.project!, this.step(box));
+      }
+    };
+
+    save = (event: Event) => {
+      const box = event.target as HTMLInputElement;
+      if (setStepDone(this.dataset.project!, this.step(box), box.checked)) return;
+      box.checked = !box.checked;
+      this.querySelector(".note")!.textContent = "This browser is blocking storage, so ticks can't be saved here.";
+    };
+  }
+
+  if (!customElements.get("step-list")) customElements.define("step-list", StepList);
+</script>
+
+<style>
+  step-list {
+    display: block;
+  }
+
+  ol {
+    padding: 0;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    background: var(--surface-1);
+    list-style: none;
+  }
+
+  li + li {
+    border-top: 1px solid var(--border);
+  }
+
+  label {
+    position: relative;
+    display: grid;
+    grid-template-columns: auto auto 1fr auto;
+    gap: var(--space-3);
+    padding: var(--space-4);
+    cursor: pointer;
+    transition: background-color var(--fast) var(--ease);
+  }
+
+  label:hover {
+    background: var(--surface-2);
+  }
+
+  /* The real checkbox stays on top, invisible, so it keeps its normal behavior. */
+  input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+  }
+
+  .box {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border: 1.5px solid var(--text-muted);
+    border-radius: 7px;
+    color: transparent;
+    transition:
+      background-color var(--fast) var(--ease),
+      border-color var(--fast) var(--ease);
+  }
+
+  input:checked + .box {
+    border-color: var(--signal);
+    background: var(--signal);
+    color: var(--bg);
+  }
+
+  input:focus-visible + .box {
+    outline: 2px solid var(--signal);
+    outline-offset: 3px;
+  }
+
+  .number {
+    color: var(--text-muted);
+    font-size: var(--text-14);
+    line-height: 24px;
+  }
+
+  .text {
+    line-height: 24px;
+    overflow-wrap: anywhere;
+  }
+
+  input:checked ~ .text {
+    color: var(--text-muted);
+  }
+
+  /* The first unticked step is the next one. CSS works it out, so it moves as steps are ticked. */
+  .next {
+    display: none;
+    color: var(--status);
+    font-size: var(--text-14);
+    line-height: 24px;
+  }
+
+  li:has(input:not(:checked)):not(li:has(input:not(:checked)) ~ li) label {
+    background: color-mix(in srgb, var(--status) 8%, var(--surface-1));
+    box-shadow: inset 3px 0 var(--status);
+  }
+
+  li:has(input:not(:checked)):not(li:has(input:not(:checked)) ~ li) .box {
+    border-color: var(--status);
+  }
+
+  li:has(input:not(:checked)):not(li:has(input:not(:checked)) ~ li) .next {
+    display: block;
+  }
+
+  .note {
+    margin-top: var(--space-3);
+    font-size: var(--text-14);
+  }
+</style>

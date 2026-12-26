@@ -1,0 +1,87 @@
+---
+import { Icon } from "astro-icon/components";
+import PageHeading from "../../components/PageHeading.astro";
+import TrophyCard from "../../components/TrophyCard.astro";
+import Base from "../../layouts/Base.astro";
+import { getMission, getProjects } from "../../lib/projects";
+import { getShipped } from "../../lib/shipped";
+
+const shipped = await getShipped();
+const mission = getMission(await getProjects());
+---
+
+<Base title="Shipped">
+  <PageHeading title="Shipped" lede="Finished, published and mine to talk about." />
+
+  {
+    shipped.length > 0 && (
+      <ul>
+        {shipped.map((project) => (
+          <li data-reveal>
+            <TrophyCard project={project} />
+          </li>
+        ))}
+      </ul>
+    )
+  }
+
+  {
+    mission && (
+      <section class:list={{ empty: shipped.length === 0 }}>
+        {shipped.length === 0 && <Icon name="lucide:rocket" size={32} aria-hidden="true" />}
+        <div>
+          <h2>{shipped.length === 0 ? "The first one goes here" : "Next for the wall"}</h2>
+          <p class="muted">
+            {shipped.length === 0 && "Finish one project, publish the repo, and this page starts filling up. "}
+            <span class="mono">{mission.id}</span> {mission.title}{" "}
+            {mission.status === "in-progress" ? "is in progress." : "is next on the roadmap."}
+          </p>
+        </div>
+        <a class:list={["button", { "button--primary": shipped.length === 0 }]} href={`/projects/${mission.slug}/`}>
+          {mission.status === "in-progress" ? "Keep building" : "Start building"}
+          <Icon name="lucide:arrow-right" size={16} aria-hidden="true" />
+        </a>
+      </section>
+    )
+  }
+</Base>
+
+<style>
+  ul {
+    display: grid;
+    gap: var(--space-5);
+    margin-bottom: var(--space-5);
+    padding: 0;
+    list-style: none;
+  }
+
+  section {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4) var(--space-6);
+    padding: var(--space-5);
+    border: 1px dashed var(--border);
+    border-radius: var(--radius-card);
+  }
+
+  h2 {
+    margin-bottom: var(--space-2);
+  }
+
+  .empty {
+    flex-direction: column;
+    justify-content: center;
+    padding-block: var(--space-8);
+    text-align: center;
+  }
+
+  .empty p {
+    max-width: 52ch;
+  }
+
+  .empty > :global(svg) {
+    color: var(--signal);
+  }
+</style>

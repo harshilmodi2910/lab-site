@@ -1,0 +1,220 @@
+---
+// Latest log entries from every project, next to a 12-week heatmap of the same dates.
+import { buildDays, describeDay, describeTotal, localDate } from "../lib/activity";
+import { formatDate } from "../lib/labels";
+import type { Project } from "../lib/project-schema";
+
+interface Props {
+  projects: Project[];
+}
+const { projects } = Astro.props;
+
+const entries = projects
+  .flatMap((project) => (project.log ?? []).map((entry) => ({ ...entry, project })))
+  .sort((a, b) => b.date.localeCompare(a.date));
+const counts: Record<string, number> = {};
+for (const { date } of entries) counts[date] = (counts[date] ?? 0) + 1;
+const days = buildDays(localDate(), counts);
+---
+
+<div class="activity" data-reveal>
+  <section aria-labelledby="log-title">
+    <h2 id="log-title">Activity log</h2>
+    {
+      entries.length > 0 ? (
+        <ol>
+          {entries.slice(0, 5).map(({ date, note, project }) => (
+            <li>
+              <time class="mono" datetime={date}>{formatDate(date)}</time>
+              <p>
+                <a class="mono" href={`/projects/${project.slug}/#log`} title={project.title}>
+                  {project.id}
+                </a>{" "}
+                {note}
+              </p>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p class="muted">
+          Nothing logged yet. Add a dated line under <code>log</code> in a project file and it shows up here.
+        </p>
+      )
+    }
+  </section>
+
+  <activity-map data-counts={JSON.stringify(counts)}>
+    <section aria-labelledby="map-title">
+      <h2 id="map-title">Last 12 weeks</h2>
+      <div class="cells" aria-hidden="true">
+        {days.map((day) => <span data-level={day.level} data-label={describeDay(day)} class:list={{ future: day.future }} />)}
+      </div>
+      <p class="total muted">{describeTotal(days)}</p>
+      <p class="key muted" aria-hidden="true">
+        Less <span data-level="0"></span><span data-level="1"></span><span data-level="2"></span><span data-level="3"></span> More
+      </p>
+    </section>
+  </activity-map>
+</div>
+
+<script>
+  import { buildDays, describeDay, describeTotal, localDate } from "../lib/activity";
+
+  class ActivityMap extends HTMLElement {
+    connectedCallback() {
+      // The page may have been built days ago, so line the grid up with today.
+      const days = buildDays(localDate(), JSON.parse(this.dataset.counts!));
+      const cells = [...this.querySelectorAll<HTMLElement>(".cells span")];
+      const total = this.querySelector(".total")!;
+      days.forEach((day, i) => {
+        cells[i].dataset.level = String(day.level);
+        cells[i].dataset.label = describeDay(day);
+        cells[i].classList.toggle("future", day.future);
+      });
+      const summary = describeTotal(days);
+      total.textContent = summary;
+
+      // Pointing at a day shows its details in the line below the grid.
+      const grid = this.querySelector(".cells")!;
+      grid.addEventListener("pointerover", (event) => {
+        total.textContent = (event.target as HTMLElement).dataset.label ?? summary;
+      });
+      grid.addEventListener("pointerleave", () => (total.textContent = summary));
+    }
+  }
+
+  if (!customElements.get("activity-map")) customElements.define("activity-map", ActivityMap);
+</script>
+
+<style>
+  .activity {
+    display: grid;
+    gap: var(--space-4);
+  }
+
+  activity-map {
+    display: grid;
+  }
+
+  section {
+    min-width: 0;
+    padding: var(--space-5);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    background: var(--surface-1);
+  }
+
+  h2 {
+    margin-bottom: var(--space-4);
+  }
+
+  ol {
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    display: grid;
+    gap: var(--space-1) var(--space-5);
+    padding-block: var(--space-3);
+  }
+
+  li + li {
+    border-top: 1px solid var(--border);
+  }
+
+  time {
+    color: var(--text-muted);
+    font-size: var(--text-14);
+    line-height: 1.6rem;
+  }
+
+  li a {
+    color: var(--text-muted);
+    text-underline-offset: 4px;
+  }
+
+  code {
+    font: 0.92em var(--font-mono);
+  }
+
+  .cells {
+    display: grid;
+    grid-template-rows: repeat(7, 1fr);
+    grid-auto-columns: 1fr;
+    grid-auto-flow: column;
+    max-width: 380px;
+    margin: -2px;
+  }
+
+  /* The padding is part of each cell's hover area, so there are no dead gaps. */
+  .cells span {
+    padding: 2px;
+    aspect-ratio: 1;
+  }
+
+  .cells span::before {
+    content: "";
+    display: block;
+    height: 100%;
+    border-radius: 4px;
+    background: var(--level);
+  }
+
+  .cells span:hover::before {
+    outline: 1px solid var(--text);
+  }
+
+  .cells .future {
+    visibility: hidden;
+  }
+
+  /* One neutral hue, dark to light. Status colors keep their own meaning. */
+  [data-level="0"] {
+    --level: #18212d;
+  }
+
+  [data-level="1"] {
+    --level: #48596f;
+  }
+
+  [data-level="2"] {
+    --level: #8a98ab;
+  }
+
+  [data-level="3"] {
+    --level: #e6edf5;
+  }
+
+  .total {
+    margin-top: var(--space-4);
+    font-size: var(--text-14);
+  }
+
+  .key {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    margin-top: var(--space-1);
+    font-size: var(--text-14);
+  }
+
+  .key span {
+    width: 12px;
+    height: 12px;
+    border-radius: 3px;
+    background: var(--level);
+  }
+
+  @media (min-width: 640px) {
+    li {
+      grid-template-columns: 110px 1fr;
+    }
+  }
+
+  @media (min-width: 900px) {
+    .activity {
+      grid-template-columns: 2fr minmax(0, 1fr);
+    }
+  }
+</style>

@@ -1,0 +1,365 @@
+---
+// Every project as a node, with lines for what builds on what.
+// Wide screens get the SVG map, small ones get the same tree as a vertical list.
+import { STATUS_LABELS, TIER_LABELS } from "../lib/labels";
+import type { Project } from "../lib/project-schema";
+import { TREE, buildTree } from "../lib/skill-tree";
+
+interface Props {
+  projects: Project[];
+}
+const { projects } = Astro.props;
+const { columns, nodes, edges, height } = buildTree(projects);
+const { width: w, height: h } = TREE.node;
+const legend = (["done", "in-progress", "planned", "blocked", "postponed"] as const).filter((status) =>
+  projects.some((project) => project.status === status),
+);
+const hint = "Point at a project to see what it builds on and what it leads to.";
+---
+
+<skill-tree data-hint={hint} data-reveal>
+  <section aria-labelledby="tree-title">
+    <div class="top">
+      <h2 id="tree-title">Skill tree</h2>
+      <ul class="legend">
+        {legend.map((status) => <li data-status={status}><i />{STATUS_LABELS[status]}</li>)}
+      </ul>
+    </div>
+
+    <div class="map">
+      <div class="scroll">
+        {/* The viewBox has a margin on the left for lines that bow outward, and room for the glow. */}
+        <svg viewBox={`-20 0 ${TREE.width + 40} ${height}`} role="group" aria-labelledby="tree-title">
+          {columns.map(({ tier, x }) => <text class="tier" x={x} y="18">{TIER_LABELS[tier]}</text>)}
+          <g class="edges" aria-hidden="true">
+            {edges.map(({ from, to, path }) => <path d={path} data-from={from} data-to={to} />)}
+          </g>
+          {
+            nodes.map(({ project, x, y, lines, summary }) => (
+              <g transform={`translate(${x} ${y})`}>
+              <a
+                href={`/projects/${project.slug}/`}
+                class="node"
+                data-id={project.id}
+                data-status={project.status}
+                data-summary={summary}
+                aria-description={summary}
+              >
+                {project.status === "in-progress" && <rect class="pulse" width={w} height={h} rx="10" />}
+                <rect class="box" width={w} height={h} rx="10" />
+                <text x="12" y="21" class="id">{`${project.id} `}</text>
+                <circle cx={w - 15} cy="16.5" r="4" />
+                {lines.map((line, i) => <text x="12" y={42 + i * 17}>{`${line} `}</text>)}
+              </a>
+              </g>
+            ))
+          }
+        </svg>
+      </div>
+      <p class="caption muted">{hint}</p>
+    </div>
+
+    <ol class="list">
+      {
+        columns.map(({ tier, projects }) => (
+          <li>
+            <h3>{TIER_LABELS[tier]}</h3>
+            <ol>
+              {projects.map((project) => (
+                <li data-status={project.status}>
+                  <a href={`/projects/${project.slug}/`}>
+                    <i />
+                    <span class="name">
+                      <span class="mono">{project.id}</span> {project.title}
+                      <span class="sr-only">, {STATUS_LABELS[project.status].toLowerCase()}</span>
+                    </span>
+                    {project.buildsOn && <span class="after">after {project.buildsOn.join(", ")}</span>}
+                  </a>
+                </li>
+              ))}
+            </ol>
+          </li>
+        ))
+      }
+    </ol>
+  </section>
+</skill-tree>
+
+<script>
+  class SkillTree extends HTMLElement {
+    connectedCallback() {
+      const svg = this.querySelector("svg")!;
+      const caption = this.querySelector(".caption")!;
+      const edges = [...svg.querySelectorAll<SVGPathElement>(".edges path")];
+      const nodes = [...svg.querySelectorAll<SVGAElement>(".node")];
+
+      const show = (node: SVGAElement | null) => {
+        const id = node?.dataset.id;
+        const near = new Set([id]);
+        for (const edge of edges) {
+          const { from, to } = edge.dataset;
+          const on = Boolean(id) && (from === id || to === id);
+          edge.classList.toggle("on", on);
+          if (on) near.add(from).add(to);
+        }
+        for (const other of nodes) other.classList.toggle("far", Boolean(id) && !near.has(other.dataset.id));
+        caption.textContent = node?.dataset.summary ?? this.dataset.hint!;
+      };
+      const nodeOf = (event: Event) => (event.target as Element).closest<SVGAElement>(".node");
+
+      svg.addEventListener("pointerover", (event) => show(nodeOf(event)));
+      svg.addEventListener("pointerleave", () => show(null));
+      svg.addEventListener("focusin", (event) => show(nodeOf(event)));
+      svg.addEventListener("focusout", () => show(null));
+    }
+  }
+
+  if (!customElements.get("skill-tree")) customElements.define("skill-tree", SkillTree);
+</script>
+
+<style>
+  skill-tree {
+    display: block;
+  }
+
+  section {
+    padding: var(--space-5);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    background: var(--surface-1);
+  }
+
+  .top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2) var(--space-5);
+    margin-bottom: var(--space-5);
+  }
+
+  ol,
+  .legend {
+    padding: 0;
+    list-style: none;
+  }
+
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-4);
+    color: var(--text-muted);
+    font-size: var(--text-14);
+  }
+
+  .legend li {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  i {
+    flex: none;
+    width: 10px;
+    height: 10px;
+    border: 2px solid var(--status);
+    border-radius: 50%;
+  }
+
+  [data-status="done"] i,
+  [data-status="in-progress"] i {
+    background: var(--status);
+  }
+
+  /* ---- Map ---- */
+  .map {
+    display: none;
+  }
+
+  .scroll {
+    margin-inline: calc(-1 * var(--space-4));
+    overflow-x: auto;
+  }
+
+  svg {
+    width: 100%;
+    min-width: 1080px;
+    max-width: none;
+    height: auto;
+  }
+
+  text {
+    fill: var(--text);
+    font: 500 13px var(--font-ui);
+  }
+
+  .tier {
+    fill: var(--text-muted);
+    font-size: 14px;
+  }
+
+  .id {
+    fill: var(--text-muted);
+    font-family: var(--font-mono);
+  }
+
+  .edges path {
+    fill: none;
+    stroke: #33445a;
+    stroke-width: 1.25;
+    transition: opacity var(--fast) var(--ease);
+  }
+
+  .edges .on {
+    stroke: var(--text);
+    stroke-width: 2;
+  }
+
+  .node {
+    outline: none;
+  }
+
+  .node text,
+  .node circle {
+    transition: opacity var(--fast) var(--ease);
+  }
+
+  .box {
+    fill: var(--surface-2);
+    stroke: var(--status);
+    stroke-width: 1.5;
+  }
+
+  .node circle {
+    fill: var(--status);
+  }
+
+  .node[data-status="planned"] .box {
+    fill: var(--surface-1);
+    stroke: rgb(108 184 255 / 0.4);
+  }
+
+  .node[data-status="planned"] circle {
+    opacity: 0.55;
+  }
+
+  .node[data-status="postponed"] .box {
+    fill: var(--surface-1);
+    stroke-dasharray: 4 4;
+    stroke-opacity: 0.6;
+  }
+
+  .node[data-status="done"] .box {
+    filter: drop-shadow(0 0 7px rgb(94 242 194 / 0.45));
+  }
+
+  /* Unrelated projects fade, but their boxes stay solid so lines don't cross the text. */
+  .node.far text,
+  .node.far circle {
+    opacity: 0.35;
+  }
+
+  .node.far .box {
+    filter: none;
+    stroke-opacity: 0.3;
+  }
+
+  .node:hover .box {
+    fill: var(--surface-2);
+  }
+
+  .node:focus-visible .box {
+    stroke: var(--signal);
+    stroke-width: 3;
+    stroke-dasharray: none;
+    stroke-opacity: 1;
+  }
+
+  .pulse {
+    fill: none;
+    stroke: var(--amber);
+    stroke-width: 5;
+    transform-box: fill-box;
+    transform-origin: center;
+    opacity: 0.25;
+    animation: pulse 2.4s ease-in-out infinite;
+  }
+
+  @keyframes pulse {
+    50% {
+      opacity: 0.6;
+      transform: scale(1.03, 1.06);
+    }
+  }
+
+  .caption {
+    min-height: 1.6em;
+    margin-top: var(--space-3);
+  }
+
+  /* ---- Vertical tree ---- */
+  .list,
+  .list ol {
+    display: grid;
+  }
+
+  .list {
+    gap: var(--space-4);
+  }
+
+  h3 {
+    color: var(--text-muted);
+    font-size: var(--text-14);
+    font-weight: 500;
+  }
+
+  .list ol a {
+    position: relative;
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    gap: 0 var(--space-3);
+    min-height: 48px;
+    padding-block: var(--space-2);
+    line-height: 1.35;
+    text-decoration: none;
+  }
+
+  /* The trunk behind the dots */
+  .list ol a::before {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 4px;
+    width: 2px;
+    background: var(--border);
+  }
+
+  .list ol i {
+    position: relative;
+    box-shadow: 0 0 0 4px var(--surface-1);
+  }
+
+  .list ol li:not([data-status="done"], [data-status="in-progress"]) i {
+    background: var(--surface-1);
+  }
+
+  .name .mono,
+  .after {
+    color: var(--text-muted);
+    font-size: var(--text-14);
+  }
+
+  .after {
+    grid-column: 2;
+  }
+
+  @media (min-width: 900px) {
+    .map {
+      display: block;
+    }
+
+    .list {
+      display: none;
+    }
+  }
+</style>

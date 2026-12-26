@@ -1,0 +1,24 @@
+---
+interface Props {
+  title: string;
+  lede: string;
+}
+const { title, lede } = Astro.props;
+---
+
+<div>
+  <h1>{title}</h1>
+  <p class="muted">{lede}</p>
+</div>
+
+<style>
+  div {
+    display: grid;
+    gap: var(--space-3);
+    margin-bottom: var(--space-6);
+  }
+
+  p {
+    max-width: 60ch;
+  }
+</style>

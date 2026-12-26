@@ -1,0 +1,318 @@
+---
+import { Icon } from "astro-icon/components";
+import DiagramFrame from "../../components/DiagramFrame.astro";
+import Section from "../../components/Section.astro";
+import StatusChip from "../../components/StatusChip.astro";
+import ToolList from "../../components/ToolList.astro";
+import Base from "../../layouts/Base.astro";
+import type { Project } from "../../lib/project-schema";
+import { getScreenshots, getShipped, shipDate, written } from "../../lib/shipped";
+
+export async function getStaticPaths() {
+  return (await getShipped()).map((project) => ({ params: { slug: project.slug }, props: { project } }));
+}
+
+interface Props {
+  project: Project;
+}
+const { project } = Astro.props;
+const screenshots = await getScreenshots(project.slug);
+const highlights = written(project.highlights);
+const date = shipDate(project);
+
+const reflections = [
+  { id: "learned", title: "What I learned", icon: "lightbulb", field: "learned", items: written(project.learned) },
+  { id: "differently", title: "What I'd do differently", icon: "undo-2", field: "differently", items: written(project.differently) },
+  { id: "broke", title: "What broke and how I fixed it", icon: "bandage", field: "brokeAndFixed", items: written(project.brokeAndFixed) },
+];
+
+// Only I see this site, so gaps are listed for me to fill instead of hidden.
+const missing = [
+  !date && ["Ship date and repo link", "shippedAt, githubUrl"],
+  !project.hoursSpent && ["Time it took", "hoursSpent"],
+  highlights.length === 0 && ["Highlights", "highlights"],
+  screenshots.length === 0 && ["Screenshots", `public/shipped/${project.slug}/`],
+  ...reflections.map(({ title, field, items }) => items.length === 0 && [title, field]),
+].filter((item) => item !== false);
+---
+
+<Base title={`Shipped: ${project.title}`} description={project.objective}>
+  <header class="hero" transition:name={`project-${project.slug}`}>
+    <div class="line">
+      <span class="mono id">{project.id}</span>
+      <StatusChip project={project} />
+    </div>
+    <h1>{project.title}</h1>
+    <p class="objective">{project.objective}</p>
+    <dl>
+      <div>
+        <dt>Shipped</dt>
+        <dd>{date ?? "To confirm"}</dd>
+      </div>
+      <div>
+        <dt>Time it took</dt>
+        <dd>{project.hoursSpent ? `${project.hoursSpent} hours` : "To confirm"}</dd>
+      </div>
+      <div class="stack">
+        <dt>Stack</dt>
+        <dd><ToolList tools={project.tools} compact /></dd>
+      </div>
+    </dl>
+    <div class="actions">
+      <a class="button button--primary" href={project.githubUrl}>
+        <Icon name="lucide:external-link" size={16} aria-hidden="true" />
+        View on GitHub
+      </a>
+      <a class="button" href={`/projects/${project.slug}/`}>Full project page</a>
+    </div>
+  </header>
+
+  <div class="content">
+    {
+      highlights.length > 0 && (
+        <Section id="highlights" title="Highlights" icon="sparkles">
+          <ul class="highlights">
+            {highlights.map((item) => (
+              <li>{item}</li>
+            ))}
+          </ul>
+        </Section>
+      )
+    }
+
+    {
+      screenshots.length > 0 && (
+        <Section id="screenshots" title="Screenshots" icon="image">
+          <ul class="gallery">
+            {screenshots.map(({ src, alt, width, height }) => (
+              <li>
+                <a href={src}>
+                  <img src={src} alt="" width={width} height={height} loading="lazy" />
+                  <span>{alt}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )
+    }
+
+    <Section id="diagram" title="How it works" icon="workflow">
+      <DiagramFrame project={project} />
+    </Section>
+
+    {
+      reflections
+        .filter(({ items }) => items.length > 0)
+        .map(({ id, title, icon, items }) => (
+          <Section id={id} title={title} icon={icon}>
+            <ul class="notes">
+              {items.map((item) => (
+                <li>{item}</li>
+              ))}
+            </ul>
+          </Section>
+        ))
+    }
+
+    {
+      missing.length > 0 && (
+        <div class="missing">
+          <Section id="to-finish" title="Left to fill in" icon="pencil-line">
+            <ul>
+              {missing.map(([label, where]) => (
+                <li>
+                  <span>{label}</span>
+                  <code>{where}</code>
+                </li>
+              ))}
+            </ul>
+          </Section>
+        </div>
+      )
+    }
+  </div>
+
+  <a class="back" href="/shipped/">
+    <Icon name="lucide:arrow-left" size={16} aria-hidden="true" />
+    All shipped projects
+  </a>
+</Base>
+
+<style>
+  .hero {
+    position: relative;
+    display: grid;
+    gap: var(--space-5);
+    padding: var(--space-6) var(--space-5);
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    background: radial-gradient(40rem 20rem at 100% 0, #5ef2c214, transparent) var(--surface-1);
+  }
+
+  .hero::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    height: 3px;
+    background: var(--signal);
+  }
+
+  .line,
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3) var(--space-4);
+  }
+
+  .id {
+    font-size: var(--text-20);
+  }
+
+  h1 {
+    font-size: var(--text-40);
+    overflow-wrap: anywhere;
+  }
+
+  .objective {
+    max-width: 60ch;
+    font-size: var(--text-20);
+    line-height: 1.5;
+  }
+
+  dl {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-4) var(--space-7);
+  }
+
+  dt {
+    margin-bottom: var(--space-1);
+    color: var(--text-muted);
+    font-size: var(--text-14);
+  }
+
+  dd {
+    margin: 0;
+    line-height: 40px;
+  }
+
+  .content {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-7);
+    margin-top: var(--space-7);
+  }
+
+  .highlights,
+  .notes {
+    display: grid;
+    gap: var(--space-3);
+    max-width: 68ch;
+    padding-left: var(--space-5);
+  }
+
+  .highlights {
+    font-size: var(--text-20);
+    line-height: 1.5;
+  }
+
+  li::marker {
+    color: var(--text-muted);
+  }
+
+  .gallery {
+    display: grid;
+    gap: var(--space-4);
+    padding: 0;
+    list-style: none;
+  }
+
+  .gallery a {
+    display: block;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    background: var(--surface-1);
+    text-decoration: none;
+    transition: border-color var(--fast) var(--ease);
+  }
+
+  .gallery a:hover {
+    border-color: var(--text-muted);
+  }
+
+  .gallery img {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 10;
+    object-fit: cover;
+    object-position: top;
+  }
+
+  .gallery span {
+    display: block;
+    padding: var(--space-3) var(--space-4);
+    color: var(--text-muted);
+    font-size: var(--text-14);
+  }
+
+  .missing {
+    padding: var(--space-5);
+    border: 1px dashed var(--border);
+    border-radius: var(--radius-card);
+  }
+
+  .missing ul {
+    padding: 0;
+    list-style: none;
+  }
+
+  .missing li {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 var(--space-4);
+    padding-block: var(--space-2);
+  }
+
+  .missing li + li {
+    border-top: 1px solid var(--border);
+  }
+
+  code {
+    color: var(--text-muted);
+    font: var(--text-14) / 1.6rem var(--font-mono);
+    overflow-wrap: anywhere;
+  }
+
+  .back {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 44px;
+    margin-top: var(--space-6);
+    color: var(--text-muted);
+    text-decoration: none;
+  }
+
+  .back:hover {
+    color: var(--text);
+  }
+
+  @media (min-width: 640px) {
+    .hero {
+      padding: var(--space-7) var(--space-6);
+    }
+
+    h1 {
+      font-size: var(--text-56);
+    }
+
+    .gallery {
+      grid-template-columns: repeat(2, 1fr);
+    }
+  }
+</style>

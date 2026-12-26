@@ -1,0 +1,94 @@
+---
+// Copies ticked steps as JSON. YAML accepts JSON, so a "steps" list can be
+// pasted straight over the one in the project file.
+import { Icon } from "astro-icon/components";
+import type { Project } from "../lib/project-schema";
+
+interface Props {
+  projects: Project[];
+}
+const data = Astro.props.projects
+  .filter((project) => project.steps.length > 0)
+  .map(({ id, steps }) => ({ id, steps }));
+---
+
+<export-progress data-projects={JSON.stringify(data)}>
+  <button type="button" class="button">
+    <Icon name="lucide:clipboard-copy" size={16} aria-hidden="true" />
+    Export progress
+  </button>
+  <p role="status" class="muted">Copies the steps you ticked, ready to paste into your project files.</p>
+  <textarea readonly rows="8" aria-label="Exported progress" hidden></textarea>
+</export-progress>
+
+<script>
+  import { dropMatching, isStepDone, type Step } from "../lib/progress";
+
+  class ExportProgress extends HTMLElement {
+    connectedCallback() {
+      const projects = JSON.parse(this.dataset.projects!) as { id: string; steps: Step[] }[];
+      const status = this.querySelector("[role=status]")!;
+      const box = this.querySelector("textarea")!;
+      dropMatching(projects);
+
+      this.querySelector("button")!.addEventListener("click", async () => {
+        const changed: Record<string, { steps: Step[] }> = {};
+        for (const { id, steps } of projects) {
+          const now = steps.map((step) => ({ text: step.text, done: isStepDone(id, step) }));
+          if (now.some((step, i) => step.done !== steps[i].done)) changed[id] = { steps: now };
+        }
+        const ids = Object.keys(changed);
+        box.hidden = true;
+        if (ids.length === 0) {
+          status.textContent = "Nothing to export. Your files are up to date.";
+          return;
+        }
+
+        const json = JSON.stringify(changed, null, 2);
+        try {
+          await navigator.clipboard.writeText(json);
+          status.textContent = `Copied ${ids.join(", ")}. Paste each steps list into its file.`;
+        } catch {
+          box.value = json;
+          box.hidden = false;
+          box.select();
+          status.textContent = "The browser blocked copying, so copy it from here.";
+        }
+      });
+    }
+  }
+
+  if (!customElements.get("export-progress")) customElements.define("export-progress", ExportProgress);
+</script>
+
+<style>
+  export-progress {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-4);
+  }
+
+  .button {
+    border-color: var(--border);
+    background: var(--surface-1);
+    color: var(--text);
+    font: 500 var(--text-16) / 1 var(--font-ui);
+    cursor: pointer;
+  }
+
+  .button:hover {
+    border-color: var(--text-muted);
+    box-shadow: none;
+  }
+
+  textarea {
+    width: 100%;
+    padding: var(--space-3);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-button);
+    background: var(--surface-1);
+    color: var(--text);
+    font: var(--text-14) / 1.5 var(--font-mono);
+  }
+</style>

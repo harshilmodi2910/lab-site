@@ -1,0 +1,80 @@
+---
+import "@fontsource-variable/space-grotesk";
+import "@fontsource-variable/jetbrains-mono";
+import "../styles/tokens.css";
+import "../styles/global.css";
+import uiFont from "@fontsource-variable/space-grotesk/files/space-grotesk-latin-wght-normal.woff2?url";
+import monoFont from "@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2?url";
+import { ClientRouter } from "astro:transitions";
+import Header from "../components/Header.astro";
+import TabBar from "../components/TabBar.astro";
+
+interface Props {
+  title: string;
+  description?: string;
+}
+const { title, description = "Private tracker for my security projects." } = Astro.props;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>{title} · HM // LABS</title>
+    <meta name="description" content={description} />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="theme-color" content="#070A0F" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    {/* Browsers fetch the manifest without cookies by default, which Cloudflare Access would block. */}
+    <link rel="manifest" href="/site.webmanifest" crossorigin="use-credentials" />
+    <link rel="preload" href={uiFont} as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href={monoFont} as="font" type="font/woff2" crossorigin />
+    <ClientRouter />
+  </head>
+  <body>
+    <a class="skip button button--primary" href="#main">Skip to content</a>
+    <Header />
+    <main id="main" class="container" tabindex="-1">
+      <slot />
+    </main>
+    <TabBar />
+  </body>
+</html>
+
+<script>
+  import { setUpReveals } from "../lib/reveal";
+
+  // Runs on the first load and after every page change.
+  document.addEventListener("astro:page-load", setUpReveals);
+</script>
+
+<style>
+  main {
+    flex: 1;
+    padding-block: var(--space-6) var(--space-7);
+  }
+
+  main:focus {
+    outline: none;
+  }
+
+  .skip {
+    position: fixed;
+    top: var(--space-2);
+    left: var(--space-2);
+    z-index: 20;
+  }
+
+  .skip:not(:focus) {
+    transform: translateY(-200%);
+  }
+
+  @media (min-width: 640px) {
+    main {
+      padding-block: var(--space-7) var(--space-8);
+    }
+  }
+</style>

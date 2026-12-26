@@ -1,0 +1,219 @@
+---
+// The project to work on now, with its next unchecked step in large type.
+import { Icon } from "astro-icon/components";
+import type { Project } from "../lib/project-schema";
+import StepProgress from "./StepProgress.astro";
+
+interface Props {
+  project: Project;
+}
+const { project } = Astro.props;
+const active = project.status === "in-progress";
+const at = project.steps.findIndex((step) => !step.done);
+---
+
+<mission-card data-status={project.status} data-project={project.id} data-steps={JSON.stringify(project.steps)}>
+  <section aria-labelledby="mission-title">
+    <div class="top">
+      <h2 id="mission-title">{active ? "Current mission" : "Suggested next mission"}</h2>
+      <a href={`/projects/${project.slug}/`}><span class="mono">{project.id}</span> {project.title}</a>
+    </div>
+
+    <div class="next" aria-live="polite">
+      <p class="label muted">{at < 0 ? "All steps done" : `Next step, ${at + 1} of ${project.steps.length}`}</p>
+      <p class="step">{project.steps[at]?.text ?? "Publish the repo and ship it."}</p>
+    </div>
+
+    <p class="muted ship" hidden={at >= 0}>
+      In the project file, set <code>status: done</code>, <code>githubUrl</code> and <code>shippedAt</code>.
+    </p>
+
+    <div class="actions">
+      <button type="button" class="button button--primary mark" hidden={at < 0}>
+        <Icon name="lucide:check" size={18} aria-hidden="true" />
+        Mark step done
+      </button>
+      <button type="button" class="undo" hidden>Undo</button>
+      <a class="open" href={`/projects/${project.slug}/`}>
+        Open project
+        <Icon name="lucide:arrow-right" size={16} aria-hidden="true" />
+      </a>
+    </div>
+
+    <StepProgress project={project} />
+    <p class="error" role="alert" hidden>This browser is blocking storage, so the step wasn't saved.</p>
+  </section>
+</mission-card>
+
+<script>
+  import { PROGRESS_EVENT, isStepDone, setStepDone, type Step } from "../lib/progress";
+
+  class MissionCard extends HTMLElement {
+    private undoable?: Step;
+
+    connectedCallback() {
+      this.update();
+      window.addEventListener(PROGRESS_EVENT, this.update);
+      window.addEventListener("storage", this.update);
+      const mark = this.querySelector<HTMLElement>(".mark")!;
+      const undo = this.querySelector<HTMLElement>(".undo")!;
+
+      mark.addEventListener("click", () => {
+        const step = this.steps.find((step) => !isStepDone(this.dataset.project!, step));
+        if (!step) return;
+        this.undoable = step;
+        if (!setStepDone(this.dataset.project!, step, true)) {
+          this.undoable = undefined;
+          this.querySelector<HTMLElement>(".error")!.hidden = false;
+          return;
+        }
+        if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+          this.querySelector(".next")!.animate(
+            [
+              { opacity: 0, transform: "translateY(12px)" },
+              { opacity: 1, transform: "none" },
+            ],
+            { duration: 400, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" },
+          );
+        }
+        if (mark.hidden) undo.focus(); // the button just disappeared, so keep keyboard focus here
+      });
+
+      undo.addEventListener("click", () => {
+        if (!this.undoable) return;
+        const step = this.undoable;
+        this.undoable = undefined;
+        setStepDone(this.dataset.project!, step, false);
+        mark.focus();
+      });
+    }
+
+    disconnectedCallback() {
+      window.removeEventListener(PROGRESS_EVENT, this.update);
+      window.removeEventListener("storage", this.update);
+    }
+
+    private get steps() {
+      return JSON.parse(this.dataset.steps!) as Step[];
+    }
+
+    update = () => {
+      const steps = this.steps;
+      const at = steps.findIndex((step) => !isStepDone(this.dataset.project!, step));
+      const done = at < 0;
+      this.querySelector(".label")!.textContent = done ? "All steps done" : `Next step, ${at + 1} of ${steps.length}`;
+      this.querySelector(".step")!.textContent = done ? "Publish the repo and ship it." : steps[at].text;
+      this.querySelector<HTMLElement>(".mark")!.hidden = done;
+      this.querySelector<HTMLElement>(".ship")!.hidden = !done;
+      this.querySelector<HTMLElement>(".undo")!.hidden = !this.undoable;
+    };
+  }
+
+  if (!customElements.get("mission-card")) customElements.define("mission-card", MissionCard);
+</script>
+
+<style>
+  mission-card {
+    display: grid;
+  }
+
+  section {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-5);
+    padding: var(--space-5);
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    background: var(--surface-1);
+  }
+
+  section::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    height: 3px;
+    background: var(--status);
+  }
+
+  .top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-1) var(--space-4);
+  }
+
+  .top a {
+    color: var(--text-muted);
+    text-underline-offset: 4px;
+  }
+
+  .top .mono {
+    color: var(--status);
+  }
+
+  .next {
+    flex: 1;
+  }
+
+  .step {
+    margin-top: var(--space-2);
+    font-size: var(--text-28);
+    font-weight: 600;
+    line-height: 1.25;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3) var(--space-5);
+  }
+
+  .mark {
+    font: 500 var(--text-16) / 1 var(--font-ui);
+    cursor: pointer;
+  }
+
+  .undo,
+  .open {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text);
+    font: 500 var(--text-16) / 1 var(--font-ui);
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  .undo:hover,
+  .open:hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+
+  .error {
+    color: var(--rose);
+  }
+
+  code {
+    color: var(--text);
+    font: 0.92em var(--font-mono);
+  }
+
+  @media (min-width: 1200px) {
+    .step {
+      font-size: var(--text-40);
+      line-height: 1.15;
+    }
+  }
+</style>

@@ -1,0 +1,715 @@
+---
+import { Icon } from "astro-icon/components";
+import { getEntry, render } from "astro:content";
+import DiagramFrame from "../../components/DiagramFrame.astro";
+import ImpactMeter from "../../components/ImpactMeter.astro";
+import Section from "../../components/Section.astro";
+import StatusChip from "../../components/StatusChip.astro";
+import StepList from "../../components/StepList.astro";
+import StepProgress from "../../components/StepProgress.astro";
+import TableOfContents from "../../components/TableOfContents.astro";
+import ToolList from "../../components/ToolList.astro";
+import Base from "../../layouts/Base.astro";
+import { TOOL_ICONS } from "../../lib/icons";
+import { TIER_LABELS, formatDate, formatHours } from "../../lib/labels";
+import type { Project } from "../../lib/project-schema";
+import { getProjects, isShipped } from "../../lib/projects";
+
+export async function getStaticPaths() {
+  const projects = await getProjects();
+  return projects.map((project) => {
+    // Projects shipped before the roadmap link to each other, not into it.
+    const earlier = project.tier === "shipped-earlier";
+    const route = projects.filter((other) => (other.tier === "shipped-earlier") === earlier);
+    const at = route.indexOf(project);
+    return {
+      params: { slug: project.slug },
+      props: {
+        project,
+        previous: route[at - 1],
+        next: route[at + 1],
+        stop: earlier ? "Before the roadmap" : `Stop ${at + 1} of ${route.length}`,
+        bases: projects.filter((other) => project.buildsOn?.includes(other.id)),
+      },
+    };
+  });
+}
+
+interface Props {
+  project: Project;
+  previous?: Project;
+  next?: Project;
+  stop: string;
+  bases: Project[];
+}
+const { project, previous, next, stop, bases } = Astro.props;
+
+// Anything written below the file's front matter appears above the dated log.
+const entry = await getEntry("projects", project.slug);
+const Notes = entry?.body?.trim() ? (await render(entry)).Content : undefined;
+const log = [...(project.log ?? [])].sort((a, b) => b.date.localeCompare(a.date));
+
+const attack = project.mappings?.attack ?? [];
+const csf = project.mappings?.nistCsf ?? [];
+const aiRmf = project.mappings?.aiRmf ?? [];
+const attackUrl = (id: string) => `https://attack.mitre.org/techniques/${id.replace(".", "/")}/`;
+
+// Sections with nothing in them are left out, here and in the table of contents.
+const sections = [
+  { id: "brief", title: "Mission brief", icon: "crosshair", show: true },
+  { id: "architecture", title: "Architecture", icon: "workflow", show: true },
+  { id: "tools", title: "Tools and stack", icon: "wrench", show: true },
+  {
+    id: "prerequisites",
+    title: "Prerequisites and hardware",
+    icon: "hard-drive",
+    show: Boolean(project.hardware || project.cost || bases.length),
+  },
+  { id: "steps", title: "Build steps", icon: "list-checks", show: project.steps.length > 0 },
+  { id: "deliverables", title: "Deliverables", icon: "package-check", show: project.deliverables.length > 0 },
+  { id: "keep-out", title: "Keep out of the repo", icon: "shield-alert", show: project.keepOut.length > 0 },
+  {
+    id: "frameworks",
+    title: "Framework mapping",
+    icon: "scale",
+    show: attack.length + csf.length + aiRmf.length > 0,
+  },
+  { id: "resources", title: "Resources", icon: "book-open", show: Boolean(project.resources?.length) },
+  { id: "log", title: "Notes and log", icon: "notebook-pen", show: true },
+].filter((section) => section.show);
+
+const section = (id: string) => sections.find((item) => item.id === id);
+---
+
+<Base title={`${project.id} ${project.title}`} description={project.whyItMatters}>
+  <header class="hero" data-status={project.status} transition:name={`project-${project.slug}`}>
+    <div class="masthead">
+      <div class="headline">
+        <div class="line">
+          <span class="mono id">{project.id}</span>
+          <StatusChip project={project} />
+        </div>
+        <h1>{project.title}</h1>
+        <ul class="chip-list" aria-label="Tags">
+          {project.tags.map((tag) => <li class="chip" data-tag={tag}>{tag}</li>)}
+        </ul>
+      </div>
+      <div class="emblem" aria-hidden="true">
+        <svg viewBox="0 0 100 100" fill="none" stroke="currentColor">
+          <path d="M50 3 91 26.5v47L50 97 9 73.5v-47Z" stroke-width="1.5"></path>
+          <path d="M50 13 82 31.5v37L50 87 18 68.5v-37Z" stroke-width="1" opacity="0.35"></path>
+        </svg>
+        <Icon name={`lucide:${TOOL_ICONS[project.tools[0].icon]}`} size={52} stroke-width={1.5} />
+      </div>
+    </div>
+    <dl class="readout">
+      <div><dt>Tier</dt><dd>{TIER_LABELS[project.tier]}</dd></div>
+      <div><dt>Effort</dt><dd>{formatHours(project.hoursEstimate)}</dd></div>
+      <div><dt>Job impact</dt><dd><ImpactMeter level={project.jobImpact} showLevel /></dd></div>
+      <div><dt>Roadmap</dt><dd>{stop}</dd></div>
+    </dl>
+    <StepProgress project={project} large />
+    {
+      isShipped(project) && (
+        <div class="actions">
+          <a class="button button--primary" href={project.githubUrl}>
+            <Icon name="lucide:external-link" size={16} aria-hidden="true" />
+            View on GitHub
+          </a>
+          <a class="button" href={`/shipped/${project.slug}/`}>
+            <Icon name="lucide:rocket" size={16} aria-hidden="true" />
+            Read the write-up
+          </a>
+        </div>
+      )
+    }
+  </header>
+
+  <div class="layout">
+    <TableOfContents sections={sections} />
+
+    <div class="content">
+      <Section {...section("brief")!}>
+        <div class="brief">
+          <p class="objective">{project.objective}</p>
+          <div class="why">
+            <h3>Why it matters</h3>
+            <p>{project.whyItMatters}</p>
+          </div>
+        </div>
+      </Section>
+
+      <Section {...section("architecture")!}>
+        <DiagramFrame project={project} />
+      </Section>
+
+      <Section {...section("tools")!}>
+        <ToolList tools={project.tools} />
+      </Section>
+
+      {
+        section("prerequisites") && (
+          <Section {...section("prerequisites")!}>
+            <dl class="specs">
+              {bases.length > 0 && (
+                <div>
+                  <dt>Builds on</dt>
+                  <dd>
+                    {bases.map((base) => (
+                      <a class="base" href={`/projects/${base.slug}/`}>
+                        <span class="mono">{base.id}</span> {base.title}
+                      </a>
+                    ))}
+                  </dd>
+                </div>
+              )}
+              {project.hardware && (
+                <div>
+                  <dt>Hardware</dt>
+                  <dd>{project.hardware}</dd>
+                </div>
+              )}
+              {project.cost && (
+                <div>
+                  <dt>Cost and accounts</dt>
+                  <dd>{project.cost}</dd>
+                </div>
+              )}
+            </dl>
+          </Section>
+        )
+      }
+
+      {
+        section("steps") && (
+          <Section {...section("steps")!}>
+            <StepList project={project} />
+          </Section>
+        )
+      }
+
+      {
+        section("deliverables") && (
+          <Section {...section("deliverables")!}>
+            <p class="intro muted">Proof that goes in the GitHub repo.</p>
+            <ul class="proof">
+              {project.deliverables.map((item) => (
+                <li>
+                  <Icon name="lucide:file-check" size={18} aria-hidden="true" />
+                  {item}
+                </li>
+              ))}
+            </ul>
+          </Section>
+        )
+      }
+
+      {
+        section("keep-out") && (
+          <div class="keep-out">
+            <Section {...section("keep-out")!}>
+              <ul class="list">
+                {project.keepOut.map((item) => <li>{item}</li>)}
+              </ul>
+            </Section>
+          </div>
+        )
+      }
+
+      {
+        section("frameworks") && (
+          <Section {...section("frameworks")!}>
+            <dl class="specs">
+              {attack.length > 0 && (
+                <div>
+                  <dt>MITRE ATT&CK</dt>
+                  <dd class="chip-list">
+                    {attack.map((id) => (
+                      <a class="chip mono" href={attackUrl(id)}>
+                        {id}
+                      </a>
+                    ))}
+                  </dd>
+                </div>
+              )}
+              {csf.length > 0 && (
+                <div>
+                  <dt>NIST CSF 2.0</dt>
+                  <dd class="chip-list">{csf.map((id) => <span class="chip mono">{id}</span>)}</dd>
+                </div>
+              )}
+              {aiRmf.length > 0 && (
+                <div>
+                  <dt>NIST AI RMF</dt>
+                  <dd class="chip-list">{aiRmf.map((id) => <span class="chip mono">{id}</span>)}</dd>
+                </div>
+              )}
+            </dl>
+          </Section>
+        )
+      }
+
+      {
+        section("resources") && (
+          <Section {...section("resources")!}>
+            <ul class="links">
+              {project.resources!.map(({ label, url }) => (
+                <li>
+                  <a href={url}>
+                    <span>{label}</span>
+                    <span class="mono host">{new URL(url).hostname.replace("www.", "")}</span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </Section>
+        )
+      }
+
+      <Section {...section("log")!}>
+        {Notes && <div class="notes"><Notes /></div>}
+        {
+          log.length > 0 ? (
+            <ol class="log">
+              {log.map(({ date, note }) => (
+                <li>
+                  <time class="mono" datetime={date}>{formatDate(date)}</time>
+                  <p>{note}</p>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            !Notes && <p class="muted blank">No entries yet. Add the first one under <code>log</code> in this project's file.</p>
+          )
+        }
+      </Section>
+    </div>
+  </div>
+
+  <nav class="pager" aria-label="Previous and next project">
+    {
+      previous && (
+        <a href={`/projects/${previous.slug}/`} rel="prev">
+          <span class="muted">Previous</span>
+          <span><span class="mono">{previous.id}</span> {previous.title}</span>
+        </a>
+      )
+    }
+    {
+      next && (
+        <a class="next" href={`/projects/${next.slug}/`} rel="next">
+          <span class="muted">Next</span>
+          <span><span class="mono">{next.id}</span> {next.title}</span>
+        </a>
+      )
+    }
+  </nav>
+</Base>
+
+<style>
+  .hero {
+    position: relative;
+    display: grid;
+    gap: var(--space-5);
+    padding: var(--space-5);
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    /* A soft light in the status color behind the emblem */
+    background:
+      radial-gradient(34rem 20rem at 100% 0, color-mix(in srgb, var(--status) 16%, transparent), transparent 75%),
+      var(--surface-1);
+  }
+
+  .hero::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    height: 3px;
+    background: var(--status);
+  }
+
+  .masthead {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-6);
+  }
+
+  .headline {
+    display: grid;
+    gap: var(--space-4);
+    min-width: 0;
+  }
+
+  .emblem {
+    position: relative;
+    display: none;
+    flex: none;
+    place-items: center;
+    width: 148px;
+    height: 148px;
+    color: var(--status);
+  }
+
+  .emblem > svg:first-child {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    fill: color-mix(in srgb, var(--status) 5%, transparent);
+  }
+
+  /* The 1px gaps show the border color, which draws the lines between cells. */
+  .readout {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-button);
+    background: var(--border);
+  }
+
+  .readout > div {
+    padding: var(--space-3) var(--space-4);
+    background: var(--bg);
+  }
+
+  .readout dt {
+    font-size: var(--text-14);
+  }
+
+  .readout dd {
+    font-weight: 500;
+  }
+
+  .line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-5);
+  }
+
+  .id {
+    font-size: var(--text-20);
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+  }
+
+  .layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-6);
+    margin-top: var(--space-5);
+  }
+
+  .content {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr); /* lets wide diagrams scroll in their frame */
+    gap: var(--space-7);
+  }
+
+  .objective,
+  .list,
+  .notes {
+    max-width: 68ch;
+  }
+
+  .objective {
+    font-size: var(--text-20);
+    line-height: 1.5;
+  }
+
+  .brief {
+    display: grid;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    background: var(--surface-1);
+  }
+
+  .brief > * {
+    padding: var(--space-5);
+  }
+
+  .why {
+    border-top: 1px solid var(--border);
+    background: var(--surface-2);
+  }
+
+  .why h3 {
+    margin-bottom: var(--space-2);
+    font-size: var(--text-16);
+  }
+
+  .why p {
+    color: var(--text-muted);
+  }
+
+  .intro {
+    margin-bottom: var(--space-3);
+  }
+
+  a.chip {
+    text-decoration: none;
+    transition: border-color var(--fast) var(--ease);
+  }
+
+  a.chip:hover {
+    border-color: var(--text-muted);
+    color: var(--text);
+  }
+
+  .specs {
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    background: var(--surface-1);
+  }
+
+  .specs > div {
+    display: grid;
+    gap: var(--space-1) var(--space-5);
+    padding: var(--space-4) var(--space-5);
+  }
+
+  .specs > div + div {
+    border-top: 1px solid var(--border);
+  }
+
+  dt {
+    color: var(--text-muted);
+  }
+
+  dd {
+    max-width: 68ch;
+    margin: 0;
+  }
+
+  .base {
+    display: block;
+    text-decoration-color: var(--text-muted);
+    text-underline-offset: 4px;
+  }
+
+  .base .mono {
+    margin-right: var(--space-1);
+  }
+
+  .base + .base {
+    margin-top: var(--space-2);
+  }
+
+  .list {
+    display: grid;
+    gap: var(--space-2);
+    padding-left: var(--space-5);
+  }
+
+  .list li::marker {
+    color: var(--text-muted);
+  }
+
+  .proof {
+    display: grid;
+    gap: var(--space-3);
+    padding: 0;
+    list-style: none;
+  }
+
+  .proof li {
+    display: flex;
+    gap: var(--space-3);
+    padding: var(--space-4);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-button);
+    background: var(--surface-1);
+    line-height: 1.5;
+  }
+
+  .proof :global(svg) {
+    margin-top: 3px;
+    color: var(--text-muted);
+  }
+
+  .blank {
+    padding: var(--space-5);
+    border: 1px dashed var(--border);
+    border-radius: var(--radius-card);
+  }
+
+  .keep-out {
+    padding: var(--space-5);
+    border: 1px solid rgb(255 107 138 / 0.35);
+    border-radius: var(--radius-card);
+    background: rgb(255 107 138 / 0.07);
+  }
+
+  .keep-out :global(.tile) {
+    border-color: rgb(255 107 138 / 0.35);
+    background: rgb(255 107 138 / 0.1);
+    color: var(--rose);
+  }
+
+  .keep-out .list li::marker {
+    color: var(--rose);
+  }
+
+  .links {
+    padding: 0;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    background: var(--surface-1);
+    list-style: none;
+  }
+
+  .links li + li {
+    border-top: 1px solid var(--border);
+  }
+
+  .links a {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0 var(--space-4);
+    min-height: 52px;
+    padding: var(--space-2) var(--space-5);
+    text-decoration: none;
+    transition: background-color var(--fast) var(--ease);
+  }
+
+  .links a:hover {
+    background: var(--surface-2);
+  }
+
+  .links a:focus-visible {
+    outline-offset: -3px;
+  }
+
+  .links a:hover span:first-child {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+
+  .host {
+    color: var(--text-muted);
+    font-size: var(--text-14);
+  }
+
+  .log {
+    display: grid;
+    gap: var(--space-4);
+    padding: 0;
+    list-style: none;
+  }
+
+  .log li {
+    display: grid;
+    gap: var(--space-1) var(--space-5);
+  }
+
+  .log time {
+    color: var(--text-muted);
+    font-size: var(--text-14);
+    line-height: 1.6rem;
+  }
+
+  .notes {
+    margin-bottom: var(--space-5);
+  }
+
+  .notes :global(* + *) {
+    margin-top: var(--space-3);
+  }
+
+  code {
+    font: 0.92em var(--font-mono);
+  }
+
+  .pager {
+    display: grid;
+    gap: var(--space-4);
+    margin-top: var(--space-7);
+  }
+
+  .pager a {
+    display: grid;
+    gap: var(--space-1);
+    padding: var(--space-4) var(--space-5);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    background: var(--surface-1);
+    text-decoration: none;
+    transition: border-color var(--fast) var(--ease);
+  }
+
+  .pager a:hover {
+    border-color: var(--text-muted);
+  }
+
+  .pager .mono {
+    margin-right: var(--space-1);
+    color: var(--text-muted);
+    font-size: var(--text-14);
+  }
+
+  @media (min-width: 640px) {
+    .hero {
+      padding: var(--space-6);
+    }
+
+    .emblem {
+      display: grid;
+    }
+
+    .readout {
+      grid-template-columns: repeat(4, 1fr);
+    }
+
+    .proof {
+      grid-template-columns: 1fr 1fr;
+    }
+
+    .specs > div,
+    .log li {
+      grid-template-columns: 150px 1fr;
+    }
+
+    .pager {
+      grid-template-columns: 1fr 1fr;
+    }
+
+    .pager .next {
+      grid-column: 2;
+      text-align: right;
+    }
+  }
+
+  @media (min-width: 900px) {
+    h1 {
+      font-size: var(--text-56);
+    }
+
+    .brief {
+      grid-template-columns: 1.7fr 1fr;
+    }
+
+    .why {
+      border-top: 0;
+      border-left: 1px solid var(--border);
+    }
+
+    .layout {
+      grid-template-columns: 200px minmax(0, 1fr);
+      gap: var(--space-6);
+      margin-top: var(--space-7);
+    }
+  }
+</style>

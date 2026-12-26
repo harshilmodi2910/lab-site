@@ -1,0 +1,48 @@
+---
+// Job impact as three small bars, 1 to 3 filled.
+interface Props {
+  level: 1 | 2 | 3;
+  showLevel?: boolean; // write "3 of 3" where a label nearby already says impact
+}
+const { level, showLevel = false } = Astro.props;
+---
+
+<span class="impact" title={`Job impact: ${level} of 3`}>
+  <span class="bars" aria-hidden="true">
+    {[1, 2, 3].map((bar) => <i class:list={{ on: bar <= level }} />)}
+  </span>
+  {showLevel ? <span>{level} of 3</span> : <span>Impact<span class="sr-only"> {level} of 3</span></span>}
+</span>
+
+<style>
+  .impact {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .bars {
+    display: flex;
+    align-items: flex-end;
+    gap: 2px;
+  }
+
+  i {
+    width: 4px;
+    height: 6px;
+    border-radius: 1px;
+    background: rgb(138 152 171 / 0.4);
+  }
+
+  i:nth-child(2) {
+    height: 9px;
+  }
+
+  i:nth-child(3) {
+    height: 12px;
+  }
+
+  .on {
+    background: var(--text);
+  }
+</style>

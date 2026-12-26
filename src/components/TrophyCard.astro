@@ -1,0 +1,177 @@
+---
+import { Icon } from "astro-icon/components";
+import { getDiagram } from "../lib/diagrams";
+import type { Project } from "../lib/project-schema";
+import { getScreenshots, shipDate, written } from "../lib/shipped";
+
+interface Props {
+  project: Project;
+}
+const { project } = Astro.props;
+const [cover] = await getScreenshots(project.slug);
+const [lesson] = written(project.learned);
+---
+
+<article transition:name={`project-${project.slug}`}>
+  <div class="preview" aria-hidden="true">
+    {
+      cover ? (
+        <img src={cover.src} alt="" width={cover.width} height={cover.height} loading="lazy" />
+      ) : (
+        <Fragment set:html={getDiagram(project).svg} />
+      )
+    }
+  </div>
+
+  <div class="body">
+    <p class="meta mono">
+      <span>{project.id}</span>
+      <span class="date">{shipDate(project) ?? "Ship date to confirm"}</span>
+    </p>
+    <h2><a href={`/shipped/${project.slug}/`}>{project.title}</a></h2>
+    <p>{project.objective}</p>
+    <div class="lesson">
+      <h3>What I learned</h3>
+      <p>{lesson ?? "Not written yet."}</p>
+    </div>
+    <a class="button repo" href={project.githubUrl}>
+      <Icon name="lucide:external-link" size={16} aria-hidden="true" />
+      View repo<span class="sr-only"> for {project.title}</span>
+    </a>
+  </div>
+</article>
+
+<style>
+  article {
+    position: relative;
+    display: grid;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    background: var(--surface-1);
+    transition:
+      transform var(--fast) var(--ease),
+      border-color var(--fast) var(--ease);
+  }
+
+  article::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: 1;
+    height: 3px;
+    background: var(--signal);
+  }
+
+  article:hover {
+    border-color: var(--signal);
+    transform: translateY(-2px);
+  }
+
+  article:has(h2 a:focus-visible) {
+    outline: 2px solid var(--signal);
+    outline-offset: 3px;
+  }
+
+  .preview {
+    display: grid;
+    place-items: center;
+    aspect-ratio: 16 / 9;
+    min-width: 0;
+    overflow: hidden;
+    border-bottom: 1px solid var(--border);
+    background: radial-gradient(closest-side, var(--surface-2), var(--bg));
+    --mermaid-nodeTextColor: var(--text);
+    --mermaid-flowchartEdgeLabelColor: var(--text-muted);
+  }
+
+  .preview img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: top;
+  }
+
+  .preview :global(svg) {
+    width: 100%;
+    height: 100%;
+    padding: var(--space-5);
+  }
+
+  .preview :global(.node rect) {
+    rx: 8px;
+  }
+
+  .body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    min-width: 0;
+    padding: var(--space-5);
+  }
+
+  .meta {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 var(--space-4);
+    color: var(--text-muted);
+    font-size: var(--text-14);
+  }
+
+  h2 {
+    font-size: var(--text-28);
+    letter-spacing: -0.02em;
+  }
+
+  h2 a {
+    outline: none;
+    text-decoration: none;
+  }
+
+  /* The whole card opens the write-up. The repo button sits above this layer. */
+  h2 a::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+
+  .lesson {
+    color: var(--text-muted);
+  }
+
+  h3 {
+    margin-bottom: var(--space-1);
+    color: var(--text);
+    font-size: var(--text-16);
+    font-weight: 500;
+  }
+
+  .repo {
+    position: relative;
+    align-self: start;
+    margin-top: auto;
+  }
+
+  @media (min-width: 900px) {
+    article {
+      grid-template-columns: 1.4fr 1fr;
+    }
+
+    .preview {
+      aspect-ratio: auto;
+      min-height: 380px;
+      border-right: 1px solid var(--border);
+      border-bottom: 0;
+    }
+
+    .preview img {
+      position: absolute;
+      width: calc(100% * 1.4 / 2.4);
+    }
+
+    .body {
+      padding: var(--space-6);
+    }
+  }
+</style>

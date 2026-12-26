@@ -1,0 +1,355 @@
+---
+import { Icon } from "astro-icon/components";
+import PageHeading from "../../components/PageHeading.astro";
+import ProjectCard from "../../components/ProjectCard.astro";
+import Base from "../../layouts/Base.astro";
+import { STATUS_LABELS, TIER_LABELS } from "../../lib/labels";
+import { STATUSES, TAGS, TIERS } from "../../lib/project-schema";
+import { getProjects } from "../../lib/projects";
+
+const projects = await getProjects();
+
+// Search index for the script below, in roadmap order.
+const index = projects.map((project) => ({
+  slug: project.slug,
+  tier: project.tier,
+  status: project.status,
+  tags: project.tags,
+  updatedAt: project.updatedAt,
+  text: [project.id, project.title, ...project.tools.map((tool) => tool.name), ...project.tags]
+    .join(" ")
+    .toLowerCase(),
+}));
+
+const filters = [
+  { name: "tier", label: "Tier", options: TIERS.map((tier) => [tier, TIER_LABELS[tier]]) },
+  { name: "status", label: "Status", options: STATUSES.map((status) => [status, STATUS_LABELS[status]]) },
+  { name: "tag", label: "Tag", options: TAGS.map((tag) => [tag, tag]) },
+];
+---
+
+<Base title="Projects">
+  <PageHeading title="Projects" lede="Every lab and capstone on the roadmap." />
+
+  <project-filters>
+    <form role="search" aria-label="Filter projects">
+      <label class="search">
+        <span class="sr-only">Search by title, tool or tag</span>
+        <Icon name="lucide:search" size={18} aria-hidden="true" />
+        <input type="search" name="q" placeholder="Search titles, tools, tags" autocomplete="off" />
+      </label>
+      {
+        filters.map(({ name, label, options }) => (
+          <label class="select">
+            <span>{label}</span>
+            <select name={name}>
+              <option value="">All</option>
+              {options.map(([value, text]) => (
+                <option value={value}>{text}</option>
+              ))}
+            </select>
+            <Icon name="lucide:chevron-down" size={16} aria-hidden="true" />
+          </label>
+        ))
+      }
+      <label class="select">
+        <span>Sort</span>
+        <select name="sort">
+          <option value="">Roadmap</option>
+          <option value="status">Status</option>
+          <option value="updated">Recently updated</option>
+        </select>
+        <Icon name="lucide:chevron-down" size={16} aria-hidden="true" />
+      </label>
+    </form>
+
+    <div class="summary">
+      <p role="status">{projects.length} projects</p>
+      <button type="button" class="clear" hidden>Clear filters</button>
+    </div>
+
+    <ul class="grid">
+      {
+        projects.map((project) => (
+          <li data-slug={project.slug} data-reveal>
+            <ProjectCard project={project} />
+          </li>
+        ))
+      }
+    </ul>
+
+    <div class="empty" hidden>
+      <h2>No projects match</h2>
+      <p class="muted">Try a shorter search or clear the filters.</p>
+      <button type="button" class="button clear">Clear filters</button>
+    </div>
+
+    <script type="application/json" class="index" set:html={JSON.stringify(index).replace(/</g, "\\u003c")} />
+  </project-filters>
+</Base>
+
+<script>
+  interface Entry {
+    slug: string;
+    tier: string;
+    status: string;
+    tags: string[];
+    updatedAt: string;
+    text: string;
+  }
+
+  // What needs attention first comes first.
+  const STATUS_ORDER = ["in-progress", "blocked", "planned", "postponed", "done"];
+  const FIELDS = ["q", "tier", "status", "tag", "sort"] as const;
+
+  class ProjectFilters extends HTMLElement {
+    connectedCallback() {
+      const form = this.querySelector("form")!;
+      const grid = this.querySelector(".grid")!;
+      const entries = JSON.parse(this.querySelector(".index")!.textContent!) as Entry[];
+      const items = new Map(
+        [...grid.querySelectorAll<HTMLElement>("li[data-slug]")].map((item) => [item.dataset.slug!, item]),
+      );
+      const field = (name: string) => form.elements.namedItem(name) as HTMLInputElement | HTMLSelectElement;
+
+      const apply = () => {
+        const [q, tier, status, tag, sort] = FIELDS.map((name) => field(name).value.trim());
+        const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+
+        const matches = entries.filter(
+          (entry) =>
+            (!tier || entry.tier === tier) &&
+            (!status || entry.status === status) &&
+            (!tag || entry.tags.includes(tag)) &&
+            words.every((word) => entry.text.includes(word)),
+        );
+        // Sorting is stable, so ties keep roadmap order.
+        if (sort === "status") {
+          matches.sort((a, b) => STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status));
+        } else if (sort === "updated") {
+          matches.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+        }
+
+        for (const item of items.values()) item.hidden = true;
+        for (const { slug } of matches) {
+          const item = items.get(slug)!;
+          item.hidden = false;
+          grid.append(item);
+        }
+
+        const filtered = Boolean(q || tier || status || tag);
+        const noun = entries.length === 1 ? "project" : "projects";
+        this.querySelector("[role=status]")!.textContent = filtered
+          ? `${matches.length} of ${entries.length} ${noun}`
+          : `${entries.length} ${noun}`;
+        this.querySelector<HTMLElement>(".summary .clear")!.hidden = !filtered || matches.length === 0;
+        this.querySelector<HTMLElement>(".empty")!.hidden = matches.length > 0;
+      };
+
+      const saveToUrl = () => {
+        const url = new URL(location.href);
+        for (const name of FIELDS) {
+          const value = field(name).value.trim();
+          if (value) url.searchParams.set(name, value);
+          else url.searchParams.delete(name);
+        }
+        history.replaceState(history.state, "", url);
+      };
+
+      // Start from the URL, ignoring values that aren't real options.
+      const readUrl = () => {
+        const params = new URLSearchParams(location.search);
+        for (const name of FIELDS) {
+          const input = field(name);
+          input.value = params.get(name) ?? "";
+          if (input instanceof HTMLSelectElement && input.selectedIndex === -1) input.value = "";
+        }
+        apply();
+      };
+      readUrl();
+      // During a page change the address updates just after this runs, so read it again.
+      document.addEventListener("astro:after-swap", () => setTimeout(readUrl), { once: true });
+
+      form.addEventListener("input", () => {
+        apply();
+        saveToUrl();
+      });
+      form.addEventListener("submit", (event) => event.preventDefault());
+      for (const button of this.querySelectorAll(".clear")) {
+        button.addEventListener("click", () => {
+          for (const name of FIELDS) if (name !== "sort") field(name).value = "";
+          apply();
+          saveToUrl();
+          field("q").focus();
+        });
+      }
+    }
+  }
+
+  if (!customElements.get("project-filters")) customElements.define("project-filters", ProjectFilters);
+</script>
+
+<style>
+  project-filters {
+    display: block;
+  }
+
+  form {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-3);
+  }
+
+  .search,
+  .select {
+    position: relative;
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    height: 44px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-button);
+    background: var(--surface-1);
+    transition: border-color var(--fast) var(--ease);
+  }
+
+  .search:hover,
+  .select:hover {
+    border-color: var(--text-muted);
+  }
+
+  .search:focus-within,
+  .select:focus-within {
+    outline: 2px solid var(--signal);
+    outline-offset: 2px;
+  }
+
+  .search {
+    grid-column: 1 / -1;
+  }
+
+  .search :global(svg),
+  .select :global(svg) {
+    position: absolute;
+    color: var(--text-muted);
+    pointer-events: none;
+  }
+
+  .search :global(svg) {
+    left: var(--space-3);
+  }
+
+  .select :global(svg) {
+    right: var(--space-3);
+  }
+
+  input,
+  select {
+    width: 100%;
+    height: 100%;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+  }
+
+  input {
+    padding: 0 var(--space-3) 0 calc(var(--space-3) + 28px);
+  }
+
+  input::placeholder {
+    color: var(--text-muted);
+    opacity: 1;
+  }
+
+  .select span {
+    flex: none;
+    padding-left: var(--space-3);
+    color: var(--text-muted);
+    font-size: var(--text-14);
+  }
+
+  select {
+    padding: 0 calc(var(--space-3) + 20px) 0 var(--space-2);
+    appearance: none;
+    cursor: pointer;
+    text-overflow: ellipsis;
+  }
+
+  option {
+    background: var(--surface-2);
+  }
+
+  .summary {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    min-height: 44px;
+    margin-block: var(--space-3);
+    color: var(--text-muted);
+  }
+
+  .summary .clear {
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+    cursor: pointer;
+  }
+
+  .grid {
+    display: grid;
+    gap: var(--space-4);
+    padding: 0;
+    list-style: none;
+  }
+
+  .empty {
+    display: grid;
+    justify-items: center;
+    gap: var(--space-3);
+    padding: var(--space-8) var(--space-4);
+    border: 1px dashed var(--border);
+    border-radius: var(--radius-card);
+    text-align: center;
+  }
+
+  .empty .button {
+    margin-top: var(--space-3);
+    background: none;
+    font: inherit;
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  @media (min-width: 640px) {
+    .grid {
+      grid-template-columns: repeat(2, 1fr);
+    }
+  }
+
+  @media (min-width: 900px) {
+    form {
+      grid-template-columns: repeat(4, 1fr);
+    }
+  }
+
+  @media (min-width: 1200px) {
+    form {
+      grid-template-columns: 1.7fr 1.1fr 1.05fr 0.9fr 1.35fr;
+    }
+
+    .search {
+      grid-column: auto;
+    }
+
+    .grid {
+      grid-template-columns: repeat(3, 1fr);
+    }
+  }
+</style>

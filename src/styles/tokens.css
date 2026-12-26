@@ -1,0 +1,75 @@
+:root {
+  color-scheme: dark;
+
+  /* Surfaces */
+  --bg: #070a0f;
+  --bg-grid: #0d131b;
+  --surface-1: #0e141c;
+  --surface-2: #141c27;
+  --border: #1f2a38;
+
+  /* Text */
+  --text: #e6edf5;
+  --text-muted: #8a98ab;
+
+  /* Signals: each one has a fixed meaning */
+  --signal: #5ef2c2; /* done, main call to action */
+  --signal-dim: #5ef2c233;
+  --amber: #ffb547; /* in progress */
+  --sky: #6cb8ff; /* planned */
+  --rose: #ff6b8a; /* blocked */
+  --violet: #a78bfa; /* AI security tag only */
+
+  /* Type */
+  --font-ui: "Space Grotesk Variable", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+  --text-14: 0.875rem;
+  --text-16: 1rem;
+  --text-20: 1.25rem;
+  --text-28: 1.75rem;
+  --text-40: 2.5rem;
+  --text-56: 3.5rem;
+
+  /* Spacing */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  --space-8: 4rem;
+
+  /* Shape */
+  --radius-card: 14px;
+  --radius-button: 10px;
+  --radius-chip: 999px;
+
+  /* Motion */
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --fast: 160ms;
+
+  /* Layout */
+  --page-max: 1200px;
+  --gutter: 1rem;
+  --header-height: 64px;
+  --tabbar-height: 0px; /* set below for small screens, where the tab bar shows */
+}
+
+@media (max-width: 899.98px) {
+  :root {
+    --tabbar-height: calc(60px + env(safe-area-inset-bottom));
+  }
+}
+
+@media (min-width: 640px) {
+  :root {
+    --gutter: 1.5rem;
+  }
+}
+
+@media (min-width: 1200px) {
+  :root {
+    --gutter: 2rem;
+  }
+}

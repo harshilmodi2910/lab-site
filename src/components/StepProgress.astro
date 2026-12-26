@@ -1,0 +1,102 @@
+---
+// Progress bar for a project's steps. Updates when a step is ticked, in this tab or another.
+import type { Project } from "../lib/project-schema";
+
+interface Props {
+  project: Project;
+  large?: boolean;
+}
+const { project, large = false } = Astro.props;
+const total = project.steps.length;
+const done = project.steps.filter((step) => step.done).length;
+const fraction = project.status === "done" ? 1 : total ? done / total : 0;
+const label = total ? `${done} of ${total} steps` : "Complete";
+---
+
+<step-progress
+  class:list={{ large }}
+  data-status={project.status}
+  data-project={project.id}
+  data-steps={total && project.status !== "done" ? JSON.stringify(project.steps) : undefined}
+>
+  <span class="track" style={large ? `--segments: ${total || 1}` : undefined}><span class="fill" style={`transform: scaleX(${fraction})`}></span></span>
+  <span class="label mono" aria-live={large ? "polite" : undefined}>{label}</span>
+</step-progress>
+
+<script>
+  import { PROGRESS_EVENT, isStepDone, type Step } from "../lib/progress";
+
+  class StepProgress extends HTMLElement {
+    connectedCallback() {
+      if (!this.dataset.steps) return;
+      this.update();
+      window.addEventListener(PROGRESS_EVENT, this.update);
+      window.addEventListener("storage", this.update);
+    }
+
+    disconnectedCallback() {
+      window.removeEventListener(PROGRESS_EVENT, this.update);
+      window.removeEventListener("storage", this.update);
+    }
+
+    update = () => {
+      const steps = JSON.parse(this.dataset.steps!) as Step[];
+      const done = steps.filter((step) => isStepDone(this.dataset.project!, step)).length;
+      const label = `${done} of ${steps.length} steps`;
+      const text = this.querySelector(".label")!;
+      if (text.textContent !== label) text.textContent = label;
+      this.querySelector<HTMLElement>(".fill")!.style.transform = `scaleX(${done / steps.length})`;
+      this.classList.toggle("complete", done === steps.length);
+    };
+  }
+
+  if (!customElements.get("step-progress")) customElements.define("step-progress", StepProgress);
+</script>
+
+<style>
+  step-progress {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+  }
+
+  .track {
+    flex: 1;
+    height: 4px;
+    overflow: hidden;
+    border-radius: var(--radius-chip);
+    background: var(--border);
+  }
+
+  .fill {
+    display: block;
+    height: 100%;
+    background: var(--status);
+    transform-origin: left;
+    transition: transform 400ms var(--ease);
+  }
+
+  .complete .fill {
+    background: var(--signal);
+  }
+
+  .label {
+    color: var(--text-muted);
+    font-size: var(--text-14);
+    line-height: 1.4;
+    white-space: nowrap;
+  }
+
+  /* One segment per step, cut out of the bar with a mask. */
+  .large .track {
+    --segment: calc((100% + 4px) / var(--segments));
+    height: 12px;
+    border-radius: 3px;
+    mask: repeating-linear-gradient(90deg, #000 0 calc(var(--segment) - 4px), transparent 0 var(--segment));
+  }
+
+  .large .label {
+    color: var(--text);
+    font-size: var(--text-16);
+  }
+</style>

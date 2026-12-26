@@ -1,0 +1,21 @@
+# build output
+dist/
+.astro/
+node_modules/
+
+# secrets and keys: never commit these
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.ppk
+id_rsa*
+id_ed25519*
+
+# logs and OS files
+*.log
+.DS_Store
+Thumbs.db

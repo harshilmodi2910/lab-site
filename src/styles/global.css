@@ -1,0 +1,231 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+* {
+  margin: 0;
+}
+
+html {
+  background: var(--bg);
+  scroll-padding-top: calc(var(--header-height) + var(--space-4));
+  scroll-padding-bottom: calc(var(--tabbar-height) + var(--space-4));
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  padding-bottom: var(--tabbar-height);
+  color: var(--text);
+  font: 400 var(--text-16) / 1.6 var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Faint 32px grid with a soft glow near the top. Fixed, so it doesn't scroll. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(60rem 26rem at 50% -8rem, #5ef2c21f, transparent 70%),
+    linear-gradient(var(--bg-grid) 1px, transparent 1px) 0 0 / 32px 32px,
+    linear-gradient(90deg, var(--bg-grid) 1px, transparent 1px) 50% 0 / 32px 32px;
+}
+
+h1,
+h2,
+h3 {
+  font-weight: 600;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+h1 {
+  font-size: var(--text-28);
+  letter-spacing: -0.025em;
+}
+
+h2 {
+  font-size: var(--text-20);
+  letter-spacing: -0.01em;
+}
+
+@media (min-width: 640px) {
+  h1 {
+    font-size: var(--text-40);
+  }
+}
+
+p {
+  text-wrap: pretty;
+}
+
+a {
+  color: inherit;
+}
+
+svg,
+img {
+  display: block;
+  max-width: 100%;
+}
+
+/* Icons keep their size when space is tight. */
+svg {
+  flex: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--signal);
+  outline-offset: 3px;
+}
+
+.container {
+  width: 100%;
+  max-width: calc(var(--page-max) + 2 * var(--gutter));
+  margin-inline: auto;
+  padding-inline: var(--gutter);
+}
+
+.muted {
+  color: var(--text-muted);
+}
+
+/* Buttons: outlined by default, filled for the one main action on a page. */
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--signal);
+  border-radius: var(--radius-button);
+  color: var(--signal);
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    background-color var(--fast) var(--ease),
+    box-shadow var(--fast) var(--ease);
+}
+
+.button:hover {
+  background: #5ef2c214;
+  box-shadow: 0 0 20px var(--signal-dim);
+}
+
+.button--primary {
+  background: var(--signal);
+  color: var(--bg);
+}
+
+.button--primary:hover {
+  background: #7ff6d0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* One color per status. Components read it as --status. */
+[data-status] {
+  --status: var(--text-muted); /* postponed */
+}
+
+[data-status="planned"] {
+  --status: var(--sky);
+}
+
+[data-status="in-progress"] {
+  --status: var(--amber);
+}
+
+[data-status="blocked"] {
+  --status: var(--rose);
+}
+
+[data-status="done"] {
+  --status: var(--signal);
+}
+
+.mono {
+  font-family: var(--font-mono);
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 28px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-chip);
+  color: var(--text-muted);
+  font-size: var(--text-14);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+/* Violet is only ever used for the AI tag. */
+.chip[data-tag="AI"] {
+  color: var(--violet);
+}
+
+.chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: 0;
+  list-style: none;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* Page changes: a short crossfade, while a project card grows into its page. */
+::view-transition-group(*) {
+  animation-duration: 360ms;
+  animation-timing-function: var(--ease);
+}
+
+::view-transition-old(*),
+::view-transition-new(*) {
+  animation-duration: 200ms;
+}
+
+/* The header and tab bar stay put, above anything that moves. */
+::view-transition-group(site-header),
+::view-transition-group(tab-bar) {
+  z-index: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}

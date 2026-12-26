@@ -1,0 +1,120 @@
+---
+import { Icon } from "astro-icon/components";
+import { TOOL_ICONS } from "../lib/icons";
+import type { Project } from "../lib/project-schema";
+
+interface Props {
+  tools: Project["tools"];
+  compact?: boolean; // small chips, for use inside a header
+}
+const { tools, compact = false } = Astro.props;
+---
+
+<ul class:list={{ compact }} aria-label="Tools">
+  {
+    tools.map(({ name, icon, docs }) => {
+      const Tag = docs ? "a" : "div";
+      return (
+        <li>
+          <Tag class="tool" href={docs}>
+            <span class="tile">
+              <Icon name={`lucide:${TOOL_ICONS[icon]}`} size={20} aria-hidden="true" />
+            </span>
+            <span class="text">
+              <span class="name">{name}</span>
+              {docs && !compact && <span class="host mono">{new URL(docs).hostname.replace("www.", "")}</span>}
+            </span>
+          </Tag>
+        </li>
+      );
+    })
+  }
+</ul>
+
+<style>
+  ul {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+    gap: var(--space-3);
+    padding: 0;
+    list-style: none;
+  }
+
+  .tool {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    height: 100%;
+    padding: var(--space-3);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    background: var(--surface-1);
+    color: var(--text);
+    text-decoration: none;
+    transition:
+      border-color var(--fast) var(--ease),
+      background-color var(--fast) var(--ease);
+  }
+
+  a.tool:hover {
+    border-color: var(--text-muted);
+    background: var(--surface-2);
+  }
+
+  .tile {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: var(--radius-button);
+    background: var(--surface-2);
+    color: var(--text-muted);
+  }
+
+  a.tool:hover .tile {
+    color: var(--text);
+  }
+
+  .text {
+    display: grid;
+    min-width: 0;
+    line-height: 1.4;
+  }
+
+  .name {
+    font-weight: 500;
+  }
+
+  .host {
+    overflow: hidden;
+    color: var(--text-muted);
+    font-size: var(--text-14);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .compact {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  .compact .tool {
+    min-height: 40px;
+    gap: var(--space-2);
+    padding: 0 var(--space-3);
+    border-radius: var(--radius-chip);
+  }
+
+  .compact .tile {
+    width: auto;
+    height: auto;
+    background: none;
+  }
+
+  .compact .tile :global(svg) {
+    width: 16px;
+    height: 16px;
+  }
+</style>
