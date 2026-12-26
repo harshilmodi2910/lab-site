@@ -1,8 +1,8 @@
 ---
 import { Icon } from "astro-icon/components";
 import ImpactMeter from "../components/ImpactMeter.astro";
-import OrbitDial from "../components/OrbitDial.astro";
 import PageHeading from "../components/PageHeading.astro";
+import RouteCity from "../components/RouteCity.astro";
 import StatusChip from "../components/StatusChip.astro";
 import StepProgress from "../components/StepProgress.astro";
 import Base from "../layouts/Base.astro";
@@ -21,18 +21,16 @@ const capstones = projects.filter((project) => project.tier === "capstone").leng
     <div class="intro">
       <PageHeading
         title="Roadmap"
-        lede={`${projects.length} stops, ${capstones} of them capstones, with about ${hoursLeft(projects)} hours of work ahead. Postponed stops aren't counted in the hours.`}
+        lede={`${projects.length} stops, ${capstones} of them capstones, with about ${hoursLeft(projects)} hours of work ahead. Postponed stops aren't counted in the hours. Taller towers take longer to build.`}
       />
     </div>
 
-    <div class="side">
-      <OrbitDial phases={phases} mission={mission} />
-    </div>
+    <RouteCity phases={phases} />
 
     <div class="main">
       <div class="phases" data-stops>
         {
-          phases.map((phase) => (
+          phases.map((phase, p) => (
             <section id={phase.id} aria-labelledby={`${phase.id}-title`}>
               <header>
                 <h2 id={`${phase.id}-title`}>{phase.title}</h2>
@@ -51,6 +49,9 @@ const capstones = projects.filter((project) => project.tier === "capstone").leng
                       id={project.id.toLowerCase()}
                       class:list={{ current, capstone }}
                       data-stop={number}
+                      data-phase={p}
+                      data-title={project.title.replace(/ \(.*\)$/, "")}
+                      data-hours={project.hoursEstimate}
                       data-status={project.status}
                       aria-current={current ? "step" : undefined}
                     >
@@ -93,11 +94,6 @@ const capstones = projects.filter((project) => project.tier === "capstone").leng
 </Base>
 
 <style>
-  .page {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .main {
     margin-top: var(--space-6);
   }
@@ -143,7 +139,7 @@ const capstones = projects.filter((project) => project.tier === "capstone").leng
       border-color 400ms var(--ease);
   }
 
-  /* A soft glow in the status color, faded in when the dial locks onto this stop. */
+  /* A soft glow in the status color, faded in when the camera reaches this stop. */
   article::before {
     content: "";
     position: absolute;
@@ -252,27 +248,17 @@ const capstones = projects.filter((project) => project.tier === "capstone").leng
     }
   }
 
+  /* Wide screens: the list runs down the right, over the city. */
   @media (min-width: 1000px) {
-    .page {
-      grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
-      grid-template-rows: auto 1fr;
-      column-gap: var(--space-7);
+    .page:not(:has([data-off])) {
+      width: 460px;
+      margin-left: auto;
     }
 
-    .intro {
-      grid-column: 2;
-    }
-
+    .intro,
     .main {
-      grid-column: 2;
-      margin-top: 0;
-    }
-
-    .side {
-      grid-area: 1 / 1 / span 2;
-      position: sticky;
-      top: calc(var(--header-height) + var(--space-5));
-      align-self: start;
+      position: relative;
+      z-index: 1;
     }
 
     .on article {
@@ -282,6 +268,12 @@ const capstones = projects.filter((project) => project.tier === "capstone").leng
 
     .on article::before {
       opacity: 1;
+    }
+  }
+
+  @media (min-width: 1200px) {
+    .page:not(:has([data-off])) {
+      width: 500px;
     }
   }
 </style>

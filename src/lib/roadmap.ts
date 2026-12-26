@@ -1,4 +1,4 @@
-// Groups the roadmap into phases and works out where each stop sits on the orbit dial.
+// Groups the roadmap into phases.
 import type { Project } from "./project-schema";
 
 // Each phase runs up to and including its `until` project. The last one takes the rest.
@@ -55,16 +55,4 @@ export function getPhases(projects: Project[]): Phase[] {
     start = end;
     return { id: `phase-${i + 1}`, title, blurb, stops: group, hoursLeft: hoursLeft(group.map((stop) => stop.project)) };
   }).filter((phase) => phase.stops.length > 0);
-}
-
-// The orbit dial: one ring per phase, with its stops spread evenly around it.
-const ORBIT = { inner: 98, outer: 276 };
-
-export function buildOrbits(phases: Phase[]) {
-  const gap = phases.length > 1 ? (ORBIT.outer - ORBIT.inner) / (phases.length - 1) : 0;
-  return phases.map((phase, i) => ({
-    ...phase,
-    radius: ORBIT.inner + i * gap,
-    stops: phase.stops.map((stop, j) => ({ ...stop, angle: (j * 360) / phase.stops.length })),
-  }));
 }
